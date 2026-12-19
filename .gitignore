@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+coverage/
+backend/target/
+*.tsbuildinfo
+
+# Local environment and logs
+.env*
+!.env.example
+*.log
+
+# Local tooling
+.idea/
+.DS_Store
+Thumbs.db

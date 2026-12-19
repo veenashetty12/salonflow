@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: salonflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: salonflow
+      POSTGRES_USER: salonflow
+      POSTGRES_PASSWORD: salonflow_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - salonflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salonflow -d salonflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  salonflow_pgdata:

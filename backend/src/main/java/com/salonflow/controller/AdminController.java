@@ -1,0 +1,105 @@
+package com.salonflow.controller;
+
+import com.salonflow.domain.AppointmentStatus;
+import com.salonflow.dto.Dtos.*;
+import com.salonflow.service.BookingService;
+import com.salonflow.service.CustomerService;
+import com.salonflow.service.SalonCatalogService;
+import com.salonflow.service.SalonSettingsService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/admin")
+public class AdminController {
+
+    private final BookingService bookingService;
+    private final SalonCatalogService catalogService;
+    private final CustomerService customerService;
+    private final SalonSettingsService settingsService;
+
+    public AdminController(
+            BookingService bookingService,
+            SalonCatalogService catalogService,
+            CustomerService customerService,
+            SalonSettingsService settingsService) {
+        this.bookingService = bookingService;
+        this.catalogService = catalogService;
+        this.customerService = customerService;
+        this.settingsService = settingsService;
+    }
+
+    @GetMapping("/overview")
+    public DashboardOverviewDto getOverview() {
+        return bookingService.getOverview();
+    }
+
+    @GetMapping("/appointments")
+    public List<AppointmentDto> getAppointments(
+            @RequestParam(required = false) AppointmentStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) String q) {
+        return bookingService.searchAppointments(status, fromDate, toDate, q);
+    }
+
+    @PatchMapping("/appointments/{id}/status")
+    public AppointmentDto updateAppointmentStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateAppointmentStatusRequest req) {
+        return bookingService.updateStatus(id, req.status());
+    }
+
+    @GetMapping("/categories")
+    public List<ServiceCategoryDto> getCategories() {
+        return catalogService.getCategories();
+    }
+
+    @GetMapping("/services")
+    public List<SalonServiceDto> getAllServices() {
+        return catalogService.getAllServicesForAdmin();
+    }
+
+    @PostMapping("/services")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SalonServiceDto createService(@Valid @RequestBody SaveServiceRequest req) {
+        return catalogService.createService(req);
+    }
+
+    @PutMapping("/services/{id}")
+    public SalonServiceDto updateService(
+            @PathVariable Long id,
+            @Valid @RequestBody SaveServiceRequest req) {
+        return catalogService.updateService(id, req);
+    }
+
+    @PatchMapping("/services/{id}/toggle")
+    public SalonServiceDto toggleService(@PathVariable Long id) {
+        return catalogService.toggleActive(id);
+    }
+
+    @GetMapping("/customers")
+    public List<CustomerDto> getCustomers(@RequestParam(required = false) String q) {
+        return customerService.searchCustomers(q);
+    }
+
+    @GetMapping("/customers/{id}")
+    public CustomerDetailDto getCustomerDetail(@PathVariable Long id) {
+        return customerService.getCustomerDetail(id);
+    }
+
+    @GetMapping("/settings")
+    public SalonSettingsDto getSettings() {
+        return settingsService.getSettings();
+    }
+
+    @PutMapping("/settings")
+    public SalonSettingsDto updateSettings(@Valid @RequestBody SalonSettingsDto req) {
+        return settingsService.updateSettings(req);
+    }
+}
