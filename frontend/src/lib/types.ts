@@ -46,6 +46,15 @@ export interface SalonService {
   featured: boolean;
 }
 
+export interface StaffMember {
+  id: number;
+  fullName: string;
+  specialty: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  active: boolean;
+}
+
 export interface TimeSlot {
   startTime: string;
   endTime: string;
@@ -55,6 +64,7 @@ export interface TimeSlot {
 export interface AvailabilityResponse {
   date: string;
   serviceId: number;
+  staffId?: number | null;
   closed: boolean;
   closedReason?: string | null;
   availableSlots: TimeSlot[];
@@ -62,6 +72,7 @@ export interface AvailabilityResponse {
 
 export interface CreateAppointmentPayload {
   serviceId: number;
+  staffId?: number | null;
   appointmentDate: string;
   startTime: string;
   fullName: string;
@@ -75,6 +86,7 @@ export interface PublicAppointment {
   referenceCode: string;
   serviceName: string;
   categoryName: string;
+  staffName: string;
   price: number;
   durationMinutes: number;
   appointmentDate: string;
@@ -90,6 +102,8 @@ export interface Appointment {
   serviceId: number;
   serviceName: string;
   categoryName: string;
+  staffId?: number | null;
+  staffName: string;
   price: number;
   durationMinutes: number;
   customerId: number;

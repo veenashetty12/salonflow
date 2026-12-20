@@ -64,6 +64,15 @@ public final class Dtos {
             boolean featured
     ) {}
 
+    public record StaffMemberDto(
+            Long id,
+            String fullName,
+            String specialty,
+            String bio,
+            String avatarUrl,
+            boolean active
+    ) {}
+
     public record TimeSlotDto(
             String startTime,
             String endTime,
@@ -73,6 +82,7 @@ public final class Dtos {
     public record AvailabilityResponse(
             LocalDate date,
             Long serviceId,
+            Long staffId,
             boolean closed,
             String closedReason,
             List<TimeSlotDto> availableSlots
@@ -80,6 +90,7 @@ public final class Dtos {
 
     public record CreateAppointmentRequest(
             @NotNull(message = "Please select a service.") Long serviceId,
+            Long staffId,
             @NotNull(message = "Please select an appointment date.") LocalDate appointmentDate,
             @NotNull(message = "Please select a time slot.") LocalTime startTime,
             @NotBlank(message = "Full name is required.") @Size(max = 140) String fullName,
@@ -98,6 +109,7 @@ public final class Dtos {
             String referenceCode,
             String serviceName,
             String categoryName,
+            String staffName,
             BigDecimal price,
             int durationMinutes,
             LocalDate appointmentDate,
@@ -113,6 +125,8 @@ public final class Dtos {
             Long serviceId,
             String serviceName,
             String categoryName,
+            Long staffId,
+            String staffName,
             BigDecimal price,
             int durationMinutes,
             Long customerId,

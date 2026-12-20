@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { PublicShell } from "@/components/PublicShell";
 
@@ -20,11 +21,13 @@ export default function AboutPage() {
 
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8">
         <div className="lg:col-span-6">
-          <div className="aspect-[4/3] overflow-hidden rounded-lg border border-sand bg-beige shadow-card">
-            <img
+          <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-sand bg-beige shadow-card">
+            <Image
               src="https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1000&q=80"
               alt="SalonFlow stylist studio"
-              className="h-full w-full object-cover"
+              fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              className="object-cover"
             />
           </div>
         </div>

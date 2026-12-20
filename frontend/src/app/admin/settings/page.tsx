@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
 import type { SalonSettings } from "@/lib/types";
 import { AdminShell } from "@/components/AdminShell";
@@ -20,7 +21,6 @@ export default function AdminSettingsPage() {
   const [holidaysInput, setHolidaysInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     adminApi
@@ -36,7 +36,6 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     if (!settings) return;
     setSaving(true);
-    setMessage(null);
     try {
       const holidays = holidaysInput
         .split(",")
@@ -45,9 +44,9 @@ export default function AdminSettingsPage() {
       const updated = await adminApi.updateSettings({ ...settings, holidays });
       setSettings(updated);
       setHolidaysInput(updated.holidays.join(", "));
-      setMessage("Salon settings saved.");
+      toast.success("Salon settings saved.");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Unable to save settings.");
+      toast.error(err instanceof Error ? err.message : "Unable to save settings.");
     } finally {
       setSaving(false);
     }
@@ -224,12 +223,6 @@ export default function AdminSettingsPage() {
                 className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
               />
             </div>
-
-            {message && (
-              <div className="rounded-md border border-sage/30 bg-sage-light px-4 py-2.5 text-sm text-sage">
-                {message}
-              </div>
-            )}
 
             <div className="flex justify-end">
               <button

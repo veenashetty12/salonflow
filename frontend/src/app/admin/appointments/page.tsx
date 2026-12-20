@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { adminApi, formatCurrency, formatTime12h } from "@/lib/api";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
 import { AdminShell } from "@/components/AdminShell";
@@ -51,8 +52,9 @@ export default function AdminAppointmentsPage() {
       const updated = await adminApi.updateAppointmentStatus(id, newStatus);
       setAppointments((prev) => prev.map((a) => (a.id === id ? updated : a)));
       if (selected?.id === id) setSelected(updated);
+      toast.success(`Appointment marked as ${newStatus.toLowerCase()}.`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Unable to update status.");
+      toast.error(err instanceof Error ? err.message : "Unable to update status.");
     } finally {
       setUpdatingId(null);
     }
@@ -143,7 +145,9 @@ export default function AdminAppointmentsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <p className="text-charcoal">{apt.serviceName}</p>
-                        <p className="text-xs text-warmgrey">{formatCurrency(apt.price)}</p>
+                        <p className="text-xs text-warmgrey">
+                          {apt.staffName} · {formatCurrency(apt.price)}
+                        </p>
                       </td>
                       <td className="px-4 py-3.5 text-charcoal">
                         <p>{apt.appointmentDate}</p>

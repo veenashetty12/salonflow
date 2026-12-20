@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Clock } from "lucide-react";
 import type { SalonService } from "@/lib/types";
@@ -8,13 +9,14 @@ const FALLBACK_IMAGE =
 
 export function ServiceCard({ service }: { service: SalonService }) {
   return (
-    <article className="group flex flex-col overflow-hidden rounded-lg border border-sand bg-white shadow-subtle transition-shadow hover:shadow-card">
+    <article className="group flex flex-col overflow-hidden rounded-lg border border-sand bg-white shadow-subtle transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card">
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-beige">
-        <img
+        <Image
           src={service.imageUrl || FALLBACK_IMAGE}
           alt={service.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-          loading="lazy"
+          fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
         />
       </div>
 
@@ -47,7 +49,7 @@ export function ServiceCard({ service }: { service: SalonService }) {
           </div>
           <Link
             href={`/book?serviceId=${service.id}`}
-            className="rounded-md bg-rose px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-hover"
+            className="rounded-md bg-rose px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-hover active:scale-[0.98]"
           >
             Book Now
           </Link>

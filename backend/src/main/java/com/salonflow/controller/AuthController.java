@@ -29,6 +29,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final String cookieName;
     private final boolean cookieSecure;
+    private final String cookieSameSite;
     private final long expirationMs;
 
     public AuthController(
@@ -37,12 +38,14 @@ public class AuthController {
             JwtService jwtService,
             @Value("${app.jwt.cookie-name:salonflow_token}") String cookieName,
             @Value("${app.jwt.cookie-secure:false}") boolean cookieSecure,
+            @Value("${app.jwt.cookie-same-site:Lax}") String cookieSameSite,
             @Value("${app.jwt.expiration-ms:86400000}") long expirationMs) {
         this.adminUserRepository = adminUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.cookieName = cookieName;
         this.cookieSecure = cookieSecure;
+        this.cookieSameSite = cookieSameSite;
         this.expirationMs = expirationMs;
     }
 
@@ -60,7 +63,7 @@ public class AuthController {
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .path("/")
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .maxAge(Duration.ofMillis(expirationMs))
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -77,7 +80,7 @@ public class AuthController {
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .path("/")
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .maxAge(0)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

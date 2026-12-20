@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Pencil, X } from "lucide-react";
+import { toast } from "sonner";
 import { adminApi, formatCurrency } from "@/lib/api";
 import type { SalonService, ServiceCategory } from "@/lib/types";
 import { AdminShell } from "@/components/AdminShell";
@@ -93,13 +94,15 @@ export default function AdminServicesPage() {
       if (form.id) {
         const updated = await adminApi.updateService(form.id, payload);
         setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        toast.success("Service updated.");
       } else {
         const created = await adminApi.createService(payload);
         setServices((prev) => [...prev, created]);
+        toast.success("Service created.");
       }
       setModalOpen(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to save service.");
+      toast.error(err instanceof Error ? err.message : "Failed to save service.");
     } finally {
       setSaving(false);
     }
@@ -109,8 +112,9 @@ export default function AdminServicesPage() {
     try {
       const updated = await adminApi.toggleService(id);
       setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      toast.success(updated.active ? "Service activated." : "Service deactivated.");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to toggle service.");
+      toast.error(err instanceof Error ? err.message : "Failed to toggle service.");
     }
   }
 

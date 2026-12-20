@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { adminApi, formatTime12h } from "@/lib/api";
 import type { CustomerDetail, CustomerSummary } from "@/lib/types";
 import { AdminShell } from "@/components/AdminShell";
@@ -27,7 +28,7 @@ export default function AdminCustomersPage() {
       const res = await adminApi.getCustomerDetail(id);
       setDetail(res);
     } catch {
-      alert("Unable to load customer appointment history.");
+      toast.error("Unable to load customer appointment history.");
     }
   }
 

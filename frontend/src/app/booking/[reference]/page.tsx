@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircle2, Clock, Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
+import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import { formatCurrency, formatTime12h, publicApi } from "@/lib/api";
 import type { PublicAppointment } from "@/lib/types";
 import { PublicShell } from "@/components/PublicShell";
@@ -15,6 +17,7 @@ export default function BookingConfirmationPage() {
 
   const [appointment, setAppointment] = useState<PublicAppointment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,6 +30,23 @@ export default function BookingConfirmationPage() {
       })
       .finally(() => setLoading(false));
   }, [reference]);
+
+  async function handleCancel() {
+    if (!appointment || cancelling) return;
+    setCancelling(true);
+    try {
+      const updated = await publicApi.cancelAppointment(appointment.referenceCode);
+      setAppointment(updated);
+      toast.success("Your appointment has been cancelled.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to cancel appointment.");
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const canCancel =
+    appointment?.status === "PENDING" || appointment?.status === "CONFIRMED";
 
   return (
     <PublicShell>
@@ -52,26 +72,46 @@ export default function BookingConfirmationPage() {
             </Link>
           </div>
         ) : (
-          <div className="rounded-lg border border-sand bg-white p-6 shadow-subtle sm:p-10">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: "easeOut" }}
+            className="rounded-lg border border-sand bg-white p-6 shadow-subtle sm:p-10"
+          >
             <div className="text-center">
-              <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-sage-light text-sage">
+              <motion.div
+                initial={{ scale: 0.7, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ delay: 0.1, duration: 0.3, type: "spring", stiffness: 220 }}
+                className={`mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full ${
+                  appointment.status === "CANCELLED" || appointment.status === "REJECTED"
+                    ? "bg-stone-100 text-warmgrey"
+                    : "bg-sage-light text-sage"
+                }`}
+              >
                 {appointment.status === "CONFIRMED" ? (
                   <CheckCircle2 className="h-6 w-6" />
+                ) : appointment.status === "CANCELLED" || appointment.status === "REJECTED" ? (
+                  <XCircle className="h-6 w-6" />
                 ) : (
                   <Clock className="h-6 w-6" />
                 )}
-              </div>
+              </motion.div>
               <h1 className="mt-4 font-serif text-3xl font-semibold text-charcoal">
                 {appointment.status === "CONFIRMED"
                   ? "Appointment Confirmed"
-                  : "Appointment Request Received"}
+                  : appointment.status === "CANCELLED"
+                    ? "Appointment Cancelled"
+                    : "Appointment Request Received"}
               </h1>
               <p className="mt-2 text-sm text-warmgrey">
                 {appointment.status === "PENDING"
                   ? "Your request is currently pending review. Our salon team will confirm your time slot shortly."
                   : appointment.status === "CONFIRMED"
                     ? "Your appointment has been confirmed by our salon team. We look forward to welcoming you."
-                    : `Current appointment status: ${appointment.status.toLowerCase()}.`}
+                    : appointment.status === "CANCELLED"
+                      ? "This appointment has been cancelled and the time slot has been released."
+                      : `Current appointment status: ${appointment.status.toLowerCase()}.`}
               </p>
             </div>
 
@@ -93,6 +133,10 @@ export default function BookingConfirmationPage() {
                 <dd className="font-medium text-charcoal">{appointment.serviceName}</dd>
               </div>
               <div className="flex justify-between py-3">
+                <dt className="text-warmgrey">Specialist</dt>
+                <dd className="font-medium text-charcoal">{appointment.staffName}</dd>
+              </div>
+              <div className="flex justify-between py-3">
                 <dt className="text-warmgrey">Date</dt>
                 <dd className="font-medium text-charcoal">{appointment.appointmentDate}</dd>
               </div>
@@ -111,12 +155,24 @@ export default function BookingConfirmationPage() {
             </dl>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-              <Link
-                href="/services"
-                className="rounded-md border border-sand bg-white px-6 py-3 text-center text-sm font-medium text-charcoal hover:bg-beige"
-              >
-                Explore More Services
-              </Link>
+              {canCancel && (
+                <>
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={handleCancel}
+                    className="rounded-md border border-red-200 bg-red-50 px-5 py-3 text-center text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    {cancelling ? "Cancelling..." : "Cancel Appointment"}
+                  </button>
+                  <Link
+                    href="/book"
+                    className="rounded-md border border-sand bg-white px-5 py-3 text-center text-sm font-medium text-charcoal hover:bg-beige"
+                  >
+                    Reschedule (New Time)
+                  </Link>
+                </>
+              )}
               <Link
                 href="/"
                 className="rounded-md bg-rose px-6 py-3 text-center text-sm font-medium text-white hover:bg-rose-hover"
@@ -124,7 +180,7 @@ export default function BookingConfirmationPage() {
                 Return Home
               </Link>
             </div>
-          </div>
+          </motion.div>
         )}
       </section>
     </PublicShell>

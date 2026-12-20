@@ -12,10 +12,10 @@ import type {
   SalonService,
   SalonSettings,
   ServiceCategory,
+  StaffMember,
 } from "./types";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8080";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "";
 
 export class ApiError extends Error {
   status: number;
@@ -74,9 +74,12 @@ export const publicApi = {
   getSettings: () => request<SalonSettings>("/api/public/settings"),
   getCategories: () => request<ServiceCategory[]>("/api/public/categories"),
   getServices: () => request<SalonService[]>("/api/public/services"),
-  getAvailability: (date: string, serviceId: number) =>
+  getStaff: () => request<StaffMember[]>("/api/public/staff"),
+  getAvailability: (date: string, serviceId: number, staffId?: number | null) =>
     request<AvailabilityResponse>(
-      `/api/public/availability?date=${encodeURIComponent(date)}&serviceId=${serviceId}`
+      `/api/public/availability?date=${encodeURIComponent(date)}&serviceId=${serviceId}${
+        staffId ? `&staffId=${staffId}` : ""
+      }`
     ),
   createAppointment: (payload: CreateAppointmentPayload) =>
     request<PublicAppointment>("/api/public/appointments", {
@@ -85,6 +88,10 @@ export const publicApi = {
     }),
   getAppointmentByReference: (ref: string) =>
     request<PublicAppointment>(`/api/public/appointments/${encodeURIComponent(ref)}`),
+  cancelAppointment: (ref: string) =>
+    request<PublicAppointment>(`/api/public/appointments/${encodeURIComponent(ref)}/cancel`, {
+      method: "POST",
+    }),
 };
 
 // Auth APIs (HttpOnly cookie session)

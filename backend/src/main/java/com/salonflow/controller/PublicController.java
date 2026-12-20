@@ -44,11 +44,17 @@ public class PublicController {
         return catalogService.getActiveServices();
     }
 
+    @GetMapping("/staff")
+    public List<StaffMemberDto> getActiveStaff() {
+        return bookingService.getActiveStaff();
+    }
+
     @GetMapping("/availability")
     public AvailabilityResponse getAvailability(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam Long serviceId) {
-        return bookingService.getAvailability(date, serviceId);
+            @RequestParam Long serviceId,
+            @RequestParam(required = false) Long staffId) {
+        return bookingService.getAvailability(date, serviceId, staffId);
     }
 
     @PostMapping("/appointments")
@@ -60,5 +66,10 @@ public class PublicController {
     @GetMapping("/appointments/{referenceCode}")
     public PublicAppointmentDto getAppointmentByReference(@PathVariable String referenceCode) {
         return bookingService.getPublicByReferenceCode(referenceCode);
+    }
+
+    @PostMapping("/appointments/{referenceCode}/cancel")
+    public PublicAppointmentDto cancelAppointment(@PathVariable String referenceCode) {
+        return bookingService.cancelPublicAppointment(referenceCode);
     }
 }

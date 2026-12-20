@@ -72,10 +72,11 @@ class SecurityAndApiIntegrationTest {
         JsonNode created = objectMapper.readTree(bookingRes.getResponse().getContentAsString());
         String referenceCode = created.get("referenceCode").asText();
 
-        // 2. Public reference lookup omits customer PII
+        // 2. Public reference lookup omits customer PII and supports customer cancellation
         mockMvc.perform(get("/api/public/appointments/" + referenceCode))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.referenceCode").value(referenceCode))
+                .andExpect(jsonPath("$.staffName").exists())
                 .andExpect(jsonPath("$.customerEmail").doesNotExist());
 
         // 3. Admin logs in (sets HttpOnly cookie)

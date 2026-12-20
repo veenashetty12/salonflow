@@ -45,12 +45,12 @@ class BookingServiceTest {
     @Test
     void rejectsPastDateAvailabilityAndBooking() {
         LocalDate yesterday = LocalDate.now().minusDays(1);
-        AvailabilityResponse availability = bookingService.getAvailability(yesterday, 1L);
+        AvailabilityResponse availability = bookingService.getAvailability(yesterday, 1L, null);
         assertThat(availability.closed()).isTrue();
         assertThat(availability.availableSlots()).isEmpty();
 
         CreateAppointmentRequest req = new CreateAppointmentRequest(
-                1L, yesterday, LocalTime.of(10, 0),
+                1L, null, yesterday, LocalTime.of(10, 0),
                 "Jane Doe", "jane@example.com", "+15551234567", null, UUID.randomUUID().toString()
         );
 
@@ -63,11 +63,11 @@ class BookingServiceTest {
     @Test
     void rejectsClosedDayAndOutsideOperatingHours() {
         LocalDate sunday = nextSunday();
-        AvailabilityResponse sundayAvail = bookingService.getAvailability(sunday, 1L);
+        AvailabilityResponse sundayAvail = bookingService.getAvailability(sunday, 1L, null);
         assertThat(sundayAvail.closed()).isTrue();
 
         CreateAppointmentRequest sundayReq = new CreateAppointmentRequest(
-                1L, sunday, LocalTime.of(11, 0),
+                1L, null, sunday, LocalTime.of(11, 0),
                 "Jane Doe", "jane@example.com", "+15551234567", null, UUID.randomUUID().toString()
         );
         assertThatThrownBy(() -> bookingService.createAppointment(sundayReq))
@@ -75,7 +75,7 @@ class BookingServiceTest {
 
         LocalDate monday = nextMonday();
         CreateAppointmentRequest lateReq = new CreateAppointmentRequest(
-                1L, monday, LocalTime.of(18, 30),
+                1L, null, monday, LocalTime.of(18, 30),
                 "Jane Doe", "jane@example.com", "+15551234567", null, UUID.randomUUID().toString()
         );
         assertThatThrownBy(() -> bookingService.createAppointment(lateReq))
@@ -84,32 +84,40 @@ class BookingServiceTest {
     }
 
     @Test
-    void preventsOverlappingBookingsAndSupportsIdempotency() {
+    void allowsConcurrentSlotsForDifferentStaffAndPreventsSameStaffOverlap() {
         LocalDate monday = nextMonday();
         String key = UUID.randomUUID().toString();
         CreateAppointmentRequest req = new CreateAppointmentRequest(
-                1L, monday, LocalTime.of(10, 0),
+                1L, 1L, monday, LocalTime.of(10, 0),
                 "Claire Bennett", "claire@example.com", "+15559876543", "Prefer warm water", key
         );
 
         AppointmentDto first = bookingService.createAppointment(req);
         assertThat(first.status()).isEqualTo(AppointmentStatus.PENDING);
-        assertThat(first.referenceCode()).startsWith("SF-");
+        assertThat(first.staffId()).isEqualTo(1L);
 
         // Idempotent retry returns the exact same appointment
         AppointmentDto retry = bookingService.createAppointment(req);
         assertThat(retry.id()).isEqualTo(first.id());
         assertThat(retry.referenceCode()).isEqualTo(first.referenceCode());
 
-        // Overlapping booking with a different key is rejected with 409 CONFLICT
-        CreateAppointmentRequest overlap = new CreateAppointmentRequest(
-                1L, monday, LocalTime.of(10, 30),
+        // Overlapping booking for the SAME staff member is rejected with 409 CONFLICT
+        CreateAppointmentRequest sameStaffOverlap = new CreateAppointmentRequest(
+                1L, 1L, monday, LocalTime.of(10, 30),
                 "Other Guest", "other@example.com", "+15551112222", null, UUID.randomUUID().toString()
         );
-        assertThatThrownBy(() -> bookingService.createAppointment(overlap))
+        assertThatThrownBy(() -> bookingService.createAppointment(sameStaffOverlap))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.CONFLICT);
+
+        // Overlapping booking for a DIFFERENT staff member succeeds
+        CreateAppointmentRequest otherStaffBooking = new CreateAppointmentRequest(
+                1L, 2L, monday, LocalTime.of(10, 0),
+                "Maya Guest", "maya@example.com", "+15553334444", null, UUID.randomUUID().toString()
+        );
+        AppointmentDto second = bookingService.createAppointment(otherStaffBooking);
+        assertThat(second.staffId()).isEqualTo(2L);
     }
 
     @Test
@@ -119,7 +127,7 @@ class BookingServiceTest {
         serviceRepository.save(service);
 
         CreateAppointmentRequest req = new CreateAppointmentRequest(
-                1L, nextMonday(), LocalTime.of(11, 0),
+                1L, null, nextMonday(), LocalTime.of(11, 0),
                 "Jane Doe", "jane@example.com", "+15551234567", null, UUID.randomUUID().toString()
         );
 

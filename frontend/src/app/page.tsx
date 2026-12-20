@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Award, HeartHandshake, Leaf, Sparkles } from "lucide-react";
 import { publicApi } from "@/lib/api";
 import type { SalonService, SalonSettings } from "@/lib/types";
@@ -105,13 +107,21 @@ export default function HomePage() {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-sand bg-beige shadow-card lg:aspect-[5/4]">
-              <img
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+              className="relative aspect-[4/3] overflow-hidden rounded-lg border border-sand bg-beige shadow-card lg:aspect-[5/4]"
+            >
+              <Image
                 src="https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=85"
                 alt="Warm, sunlit luxury salon interior"
-                className="h-full w-full object-cover"
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="object-cover"
               />
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -207,13 +217,14 @@ export default function HomePage() {
           {GALLERY_IMAGES.map((img) => (
             <div
               key={img.src}
-              className="aspect-[3/4] overflow-hidden rounded-lg border border-sand bg-beige"
+              className="relative aspect-[3/4] overflow-hidden rounded-lg border border-sand bg-beige"
             >
-              <img
+              <Image
                 src={img.src}
                 alt={img.alt}
-                className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
-                loading="lazy"
+                fill
+                sizes="(max-width: 1024px) 50vw, 25vw"
+                className="object-cover transition-transform duration-500 hover:scale-[1.03]"
               />
             </div>
           ))}

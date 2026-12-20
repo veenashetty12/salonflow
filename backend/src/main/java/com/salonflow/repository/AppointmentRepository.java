@@ -19,21 +19,21 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
 
     Optional<Appointment> findByIdempotencyKey(String idempotencyKey);
 
-    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer WHERE a.referenceCode = :ref")
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff WHERE a.referenceCode = :ref")
     Optional<Appointment> findByReferenceCodeWithDetails(@Param("ref") String referenceCode);
 
-    @Query("SELECT a FROM Appointment a WHERE a.appointmentDate = :date AND a.status IN :statuses ORDER BY a.startTime ASC")
+    @Query("SELECT a FROM Appointment a LEFT JOIN FETCH a.staff WHERE a.appointmentDate = :date AND a.status IN :statuses ORDER BY a.startTime ASC")
     List<Appointment> findByDateAndStatusIn(@Param("date") LocalDate date, @Param("statuses") Collection<AppointmentStatus> statuses);
 
     @Override
-    @EntityGraph(attributePaths = {"service", "service.category", "customer"})
+    @EntityGraph(attributePaths = {"service", "service.category", "customer", "staff"})
     List<Appointment> findAll(Specification<Appointment> spec, Sort sort);
 
-    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer " +
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff " +
            "WHERE a.customer.id = :customerId ORDER BY a.appointmentDate DESC, a.startTime DESC")
     List<Appointment> findByCustomerIdWithDetails(@Param("customerId") Long customerId);
 
-    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer " +
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff " +
            "WHERE a.appointmentDate >= :today AND a.status IN :statuses " +
            "ORDER BY a.appointmentDate ASC, a.startTime ASC")
     List<Appointment> findUpcoming(@Param("today") LocalDate today, @Param("statuses") Collection<AppointmentStatus> statuses);
