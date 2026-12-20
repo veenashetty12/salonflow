@@ -24,13 +24,31 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 
 ## Screenshots
 
-| Homepage | About | Service Menu |
-|---|---|---|
-| ![SalonFlow homepage](docs/screenshots/home.png) | ![SalonFlow about page](docs/screenshots/about.png) | ![SalonFlow service menu](docs/screenshots/services.png) |
+### Public website
 
-| Booking Flow | Admin Login |
+| Homepage | Service Menu |
 |---|---|
-| ![SalonFlow booking flow](docs/screenshots/booking.png) | ![SalonFlow admin login](docs/screenshots/admin-login.png) |
+| ![SalonFlow homepage](docs/screenshots/home.png) | ![SalonFlow service menu](docs/screenshots/services.png) |
+
+| About | Contact |
+|---|---|
+| ![SalonFlow about page](docs/screenshots/about.png) | ![SalonFlow contact page](docs/screenshots/contact.png) |
+
+### Booking flow
+
+| Step 1: Select a Service | Step 2: Choose a Specialist and Date |
+|---|---|
+| ![Select a service](docs/screenshots/booking-service.png) | ![Choose a specialist and date](docs/screenshots/booking-specialist-date.png) |
+
+| Step 3: Select a Time |
+|---|
+| ![Select an appointment time](docs/screenshots/booking-time.png) |
+
+### Admin
+
+| Admin Login | Dashboard Overview |
+|---|---|
+| ![SalonFlow admin login](docs/screenshots/admin-login.png) | ![SalonFlow admin dashboard overview](docs/screenshots/admin-dashboard.png) |
 
 ---
 
