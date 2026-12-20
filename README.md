@@ -20,6 +20,20 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 - **Appointment Management:** Search, filter by status/date, inspect details, and transition statuses (`Accept`, `Reject`, `Complete`, `Cancel`).
 - **Service, Customer & Settings Management:** Full CRUD for services, customer appointment history, configurable operating hours, and holiday closures.
 
+---
+
+## Screenshots
+
+| Homepage | Service Menu |
+|---|---|
+| ![SalonFlow homepage](docs/screenshots/home.png) | ![SalonFlow service menu](docs/screenshots/services.png) |
+
+| Booking Flow | Admin Login |
+|---|---|
+| ![SalonFlow booking flow](docs/screenshots/booking.png) | ![SalonFlow admin login](docs/screenshots/admin-login.png) |
+
+---
+
 ### Security & Engineering Highlights
 - **Database-Level Double-Booking Protection:** Uses a PostgreSQL `btree_gist` `EXCLUDE USING gist` constraint scoped by `(staff_id, appointment_date, tsrange(...))` so concurrent requests for the same specialist and overlapping time cannot both succeed.
 - **Idempotent Booking Submissions:** Unique `idempotency_key` constraint ensures accidental double-clicks or network retries never create duplicate appointments.
