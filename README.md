@@ -24,9 +24,9 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 
 ## Screenshots
 
-| Homepage | Service Menu |
-|---|---|
-| ![SalonFlow homepage](docs/screenshots/home.png) | ![SalonFlow service menu](docs/screenshots/services.png) |
+| Homepage | About | Service Menu |
+|---|---|---|
+| ![SalonFlow homepage](docs/screenshots/home.png) | ![SalonFlow about page](docs/screenshots/about.png) | ![SalonFlow service menu](docs/screenshots/services.png) |
 
 | Booking Flow | Admin Login |
 |---|---|
