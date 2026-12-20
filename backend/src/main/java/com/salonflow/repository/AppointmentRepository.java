@@ -17,7 +17,8 @@ import java.util.Optional;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, Long>, JpaSpecificationExecutor<Appointment> {
 
-    Optional<Appointment> findByIdempotencyKey(String idempotencyKey);
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff WHERE a.idempotencyKey = :key")
+    Optional<Appointment> findByIdempotencyKeyWithDetails(@Param("key") String idempotencyKey);
 
     @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff WHERE a.referenceCode = :ref")
     Optional<Appointment> findByReferenceCodeWithDetails(@Param("ref") String referenceCode);

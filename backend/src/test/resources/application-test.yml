@@ -15,4 +15,4 @@ app:
   jwt:
     secret: SalonFlowTestOnlySecretKeyNotForProduction1234567890
   admin:
-    default-password: TestOnlyAdminPassword123!
+    default-password: Admin123!

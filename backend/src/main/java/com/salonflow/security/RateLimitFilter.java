@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -15,10 +16,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lightweight per-IP sliding-window rate limiter for sensitive public/auth endpoints:
- * - POST /api/auth/login (10 req/min)
- * - POST /api/public/appointments (15 req/min)
- * - POST /api/public/appointments/{ref}/cancel (10 req/min)
+ * Per-IP sliding-window rate limiter for sensitive POST endpoints.
+ * Relies on server.forward-headers-strategy=framework for proxy-resolved remoteAddr
+ * and periodically evicts stale IP buckets to prevent unbounded memory growth.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -44,7 +44,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientIp = extractClientIp(request);
+        String clientIp = request.getRemoteAddr();
         String key = clientIp + ":" + bucketGroup(path);
         long now = System.currentTimeMillis();
 
@@ -67,6 +67,24 @@ public class RateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    @Scheduled(fixedRate = 300_000L)
+    public void cleanupExpiredBuckets() {
+        long now = System.currentTimeMillis();
+        buckets.entrySet().removeIf(entry -> {
+            Deque<Long> timestamps = entry.getValue();
+            synchronized (timestamps) {
+                while (!timestamps.isEmpty() && now - timestamps.peekFirst() > WINDOW_MS) {
+                    timestamps.pollFirst();
+                }
+                return timestamps.isEmpty();
+            }
+        });
+    }
+
+    public void clearAllBucketsForTest() {
+        buckets.clear();
+    }
+
     private int resolveLimit(String path) {
         if ("/api/auth/login".equals(path)) return 10;
         if ("/api/public/appointments".equals(path)) return 15;
@@ -79,13 +97,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("/api/auth/login".equals(path)) return "login";
         if (path.endsWith("/cancel") || path.endsWith("/reschedule")) return "manage";
         return "book";
-    }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

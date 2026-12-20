@@ -1,35 +1,25 @@
 package com.salonflow.service;
 
 import com.salonflow.domain.Appointment;
+import com.salonflow.domain.AppointmentStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Sends booking lifecycle email notifications via SMTP when app.mail.enabled=true.
+ * Sends booking lifecycle email notifications asynchronously after transaction commit.
  * Intentionally omits customer PII from application logs.
  */
 @Service
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private final AsyncEmailSender asyncEmailSender;
 
-    private final Optional<JavaMailSender> mailSender;
-    private final boolean mailEnabled;
-    private final String fromAddress;
-
-    public NotificationService(
-            Optional<JavaMailSender> mailSender,
-            @Value("${app.mail.enabled:false}") boolean mailEnabled,
-            @Value("${app.mail.from:no-reply@salonflow.com}") String fromAddress) {
-        this.mailSender = mailSender;
-        this.mailEnabled = mailEnabled;
-        this.fromAddress = fromAddress;
+    public NotificationService(AsyncEmailSender asyncEmailSender) {
+        this.asyncEmailSender = asyncEmailSender;
     }
 
     public void notifyBookingCreated(Appointment appointment) {
@@ -37,11 +27,11 @@ public class NotificationService {
                 "[NOTIFICATION] Booking requested: ref={} service='{}' staff='{}' date={} time={}",
                 appointment.getReferenceCode(),
                 appointment.getService().getName(),
-                appointment.getStaff() != null ? appointment.getStaff().getFullName() : "Unassigned",
+                staffLabel(appointment),
                 appointment.getAppointmentDate(),
                 appointment.getStartTime()
         );
-        sendEmail(
+        dispatchAfterCommit(
                 appointment.getCustomer().getEmail(),
                 "SalonFlow Booking Request Received (" + appointment.getReferenceCode() + ")",
                 buildBody(appointment, "We have received your appointment request and it is currently pending confirmation.")
@@ -49,44 +39,60 @@ public class NotificationService {
     }
 
     public void notifyStatusChanged(Appointment appointment) {
+        AppointmentStatus status = appointment.getStatus();
         log.info(
                 "[NOTIFICATION] Appointment status changed: ref={} newStatus={} date={} time={}",
                 appointment.getReferenceCode(),
-                appointment.getStatus(),
+                status,
                 appointment.getAppointmentDate(),
                 appointment.getStartTime()
         );
-        sendEmail(
+        dispatchAfterCommit(
                 appointment.getCustomer().getEmail(),
-                "SalonFlow Appointment Update: " + appointment.getStatus() + " (" + appointment.getReferenceCode() + ")",
-                buildBody(appointment, "Your appointment status has been updated to " + appointment.getStatus() + ".")
+                "SalonFlow Appointment Update: " + status + " (" + appointment.getReferenceCode() + ")",
+                buildBody(appointment, "Your appointment status has been updated to " + status + ".")
         );
     }
 
-    private void sendEmail(String to, String subject, String body) {
-        if (!mailEnabled || mailSender.isEmpty()) {
-            return;
-        }
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(fromAddress);
-            message.setTo(to);
-            message.setSubject(subject);
-            message.setText(body);
-            mailSender.get().send(message);
-        } catch (Exception ex) {
-            log.warn("[NOTIFICATION] Email delivery failed for subject='{}': {}", subject, ex.getMessage());
+    public void notifyRescheduled(Appointment appointment) {
+        log.info(
+                "[NOTIFICATION] Appointment rescheduled: ref={} staff='{}' date={} time={}",
+                appointment.getReferenceCode(),
+                staffLabel(appointment),
+                appointment.getAppointmentDate(),
+                appointment.getStartTime()
+        );
+        dispatchAfterCommit(
+                appointment.getCustomer().getEmail(),
+                "SalonFlow Appointment Rescheduled (" + appointment.getReferenceCode() + ")",
+                buildBody(appointment, "Your appointment has been rescheduled to the new date and time below and is awaiting salon confirmation.")
+        );
+    }
+
+    private void dispatchAfterCommit(String to, String subject, String body) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    asyncEmailSender.sendEmail(to, subject, body);
+                }
+            });
+        } else {
+            asyncEmailSender.sendEmail(to, subject, body);
         }
     }
 
     private String buildBody(Appointment a, String intro) {
-        String staffName = a.getStaff() != null ? a.getStaff().getFullName() : "Any Available Specialist";
         return intro + "\n\n"
                 + "Reference: " + a.getReferenceCode() + "\n"
                 + "Service: " + a.getService().getName() + "\n"
-                + "Specialist: " + staffName + "\n"
+                + "Specialist: " + staffLabel(a) + "\n"
                 + "Date: " + a.getAppointmentDate() + "\n"
                 + "Time: " + a.getStartTime() + " - " + a.getEndTime() + "\n\n"
                 + "Thank you for choosing SalonFlow.";
+    }
+
+    private String staffLabel(Appointment a) {
+        return a.getStaff() != null ? a.getStaff().getFullName() : "Any Available Specialist";
     }
 }

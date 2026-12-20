@@ -7,6 +7,7 @@ import com.salonflow.repository.AppointmentRepository;
 import com.salonflow.repository.CustomerRepository;
 import com.salonflow.repository.SalonServiceRepository;
 import com.salonflow.repository.StaffMemberRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -25,6 +26,8 @@ public class BookingService {
             List.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED);
     private static final DateTimeFormatter LABEL_FORMAT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final String VERIFICATION_FAILED_MSG =
+            "Unable to verify appointment reference and contact details.";
 
     private final AppointmentRepository appointmentRepository;
     private final SalonServiceRepository serviceRepository;
@@ -32,7 +35,8 @@ public class BookingService {
     private final StaffMemberRepository staffRepository;
     private final SalonSettingsService settingsService;
     private final NotificationService notificationService;
-    private final Clock clock;
+    private final BookingAttemptService attemptService;
+    private Clock clock;
 
     public BookingService(
             AppointmentRepository appointmentRepository,
@@ -41,6 +45,8 @@ public class BookingService {
             StaffMemberRepository staffRepository,
             SalonSettingsService settingsService,
             NotificationService notificationService,
+            BookingAttemptService attemptService,
+            @Value("${app.salon.time-zone:Asia/Kolkata}") String timeZone,
             Optional<Clock> clock) {
         this.appointmentRepository = appointmentRepository;
         this.serviceRepository = serviceRepository;
@@ -48,7 +54,12 @@ public class BookingService {
         this.staffRepository = staffRepository;
         this.settingsService = settingsService;
         this.notificationService = notificationService;
-        this.clock = clock.orElse(Clock.systemDefaultZone());
+        this.attemptService = attemptService;
+        this.clock = clock.orElse(Clock.system(ZoneId.of(timeZone)));
+    }
+
+    public void setClockForTest(Clock clock) {
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -125,12 +136,16 @@ public class BookingService {
         return new AvailabilityResponse(date, serviceId, staffId, false, null, slots);
     }
 
-    @Transactional
     public AppointmentDto createAppointment(CreateAppointmentRequest req) {
-        if (req.idempotencyKey() != null && !req.idempotencyKey().isBlank()) {
-            Optional<Appointment> existingByKey = appointmentRepository.findByIdempotencyKey(req.idempotencyKey().trim());
+        String normalizedKey = req.idempotencyKey() != null && !req.idempotencyKey().isBlank()
+                ? req.idempotencyKey().trim()
+                : null;
+
+        if (normalizedKey != null) {
+            Optional<AppointmentDto> existingByKey = appointmentRepository.findByIdempotencyKeyWithDetails(normalizedKey)
+                    .map(attemptService::toDto);
             if (existingByKey.isPresent()) {
-                return toDto(existingByKey.get());
+                return existingByKey.get();
             }
         }
 
@@ -140,31 +155,8 @@ public class BookingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Selected service is no longer active.");
         }
 
-        LocalDate today = LocalDate.now(clock);
-        LocalTime nowTime = LocalTime.now(clock);
-        if (req.appointmentDate().isBefore(today) ||
-                (req.appointmentDate().equals(today) && !req.startTime().isAfter(nowTime))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Appointment date and time must be in the future.");
-        }
-
-        SalonSettings settings = settingsService.getEntity();
-        if (settingsService.parseHolidays(settings).contains(req.appointmentDate().toString())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected holiday.");
-        }
-
-        OpeningHourDto dayHours = settingsService.parseOpeningHours(settings)
-                .get(req.appointmentDate().getDayOfWeek().name());
-        if (dayHours == null || dayHours.closed()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected day.");
-        }
-
-        LocalTime openTime = LocalTime.parse(dayHours.open());
-        LocalTime closeTime = LocalTime.parse(dayHours.close());
         LocalTime endTime = req.startTime().plusMinutes(service.getDurationMinutes());
-
-        if (req.startTime().isBefore(openTime) || endTime.isAfter(closeTime)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Selected time is outside salon operating hours.");
-        }
+        validateBookableWindow(req.appointmentDate(), req.startTime(), endTime);
 
         List<StaffMember> candidateStaff = resolveCandidateStaff(req.staffId(), service.getId());
         List<Appointment> existing = appointmentRepository.findByDateAndStatusIn(req.appointmentDate(), BLOCKING_STATUSES);
@@ -180,43 +172,31 @@ public class BookingService {
             );
         }
 
-        String normalizedEmail = req.email().trim().toLowerCase(Locale.ROOT);
-        Customer customer = customerRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseGet(Customer::new);
-        customer.setFullName(req.fullName().trim());
-        customer.setEmail(normalizedEmail);
-        customer.setPhone(req.phone().trim());
-        customer.setUpdatedAt(Instant.now());
-        customer = customerRepository.save(customer);
-
-        String normalizedKey = req.idempotencyKey() != null && !req.idempotencyKey().isBlank()
-                ? req.idempotencyKey().trim()
-                : null;
+        Customer customer = upsertCustomer(req.fullName(), req.email(), req.phone());
         String cleanNotes = req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : null;
 
-        // If "Any available" was chosen, retry with the next free specialist if a concurrent request claims the first one.
+        // Each attempt runs in its own REQUIRES_NEW transaction so a DB constraint violation
+        // never poisons the Hibernate session for subsequent specialist retries.
         for (StaffMember candidate : availableCandidates) {
-            Appointment appointment = new Appointment();
-            appointment.setReferenceCode(generateReferenceCode());
-            appointment.setService(service);
-            appointment.setCustomer(customer);
-            appointment.setStaff(candidate);
-            appointment.setAppointmentDate(req.appointmentDate());
-            appointment.setStartTime(req.startTime());
-            appointment.setEndTime(endTime);
-            appointment.setStatus(AppointmentStatus.PENDING);
-            appointment.setNotes(cleanNotes);
-            appointment.setIdempotencyKey(normalizedKey);
-
             try {
-                Appointment saved = appointmentRepository.saveAndFlush(appointment);
-                notificationService.notifyBookingCreated(saved);
-                return toDto(saved);
+                return attemptService.tryCreateAppointment(
+                        generateReferenceCode(),
+                        service.getId(),
+                        customer.getId(),
+                        candidate.getId(),
+                        req.appointmentDate(),
+                        req.startTime(),
+                        endTime,
+                        cleanNotes,
+                        normalizedKey
+                );
             } catch (DataIntegrityViolationException ex) {
                 if (normalizedKey != null) {
-                    Optional<Appointment> concurrentDup = appointmentRepository.findByIdempotencyKey(normalizedKey);
+                    Optional<AppointmentDto> concurrentDup =
+                            appointmentRepository.findByIdempotencyKeyWithDetails(normalizedKey)
+                                    .map(attemptService::toDto);
                     if (concurrentDup.isPresent()) {
-                        return toDto(concurrentDup.get());
+                        return concurrentDup.get();
                     }
                 }
             }
@@ -225,7 +205,6 @@ public class BookingService {
         throw new ApiException(HttpStatus.CONFLICT, "This time slot is no longer available. Please choose another time.");
     }
 
-    @Transactional
     public PublicAppointmentDto createPublicAppointment(CreateAppointmentRequest req) {
         return toPublicDto(createAppointment(req));
     }
@@ -237,22 +216,11 @@ public class BookingService {
 
     @Transactional
     public PublicAppointmentDto cancelPublicAppointment(String referenceCode, String contact) {
-        Appointment appointment = appointmentRepository.findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
+        Appointment appointment = appointmentRepository
+                .findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, VERIFICATION_FAILED_MSG));
 
-        String normalizedContact = contact == null ? "" : contact.trim();
-        String customerEmail = appointment.getCustomer().getEmail();
-        String customerPhoneDigits = appointment.getCustomer().getPhone().replaceAll("[^0-9]", "");
-        String inputPhoneDigits = normalizedContact.replaceAll("[^0-9]", "");
-
-        boolean emailMatches = normalizedContact.equalsIgnoreCase(customerEmail);
-        boolean phoneMatches = !inputPhoneDigits.isEmpty() && inputPhoneDigits.equals(customerPhoneDigits);
-        if (!emailMatches && !phoneMatches) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "The email or phone number does not match this appointment."
-            );
-        }
+        verifyCustomerContact(appointment, contact);
 
         if (appointment.getStatus() != AppointmentStatus.PENDING &&
                 appointment.getStatus() != AppointmentStatus.CONFIRMED) {
@@ -275,13 +243,13 @@ public class BookingService {
         appointment.setUpdatedAt(Instant.now());
         Appointment saved = appointmentRepository.save(appointment);
         notificationService.notifyStatusChanged(saved);
-        return toPublicDto(toDto(saved));
+        return toPublicDto(attemptService.toDto(saved));
     }
 
-    @Transactional
     public PublicAppointmentDto reschedulePublicAppointment(String referenceCode, RescheduleAppointmentRequest req) {
-        Appointment appointment = appointmentRepository.findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
+        Appointment appointment = appointmentRepository
+                .findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, VERIFICATION_FAILED_MSG));
 
         verifyCustomerContact(appointment, req.contact());
 
@@ -323,68 +291,27 @@ public class BookingService {
         }
 
         for (StaffMember candidate : available) {
-            appointment.setStaff(candidate);
-            appointment.setAppointmentDate(newDate);
-            appointment.setStartTime(newStart);
-            appointment.setEndTime(newEnd);
-            appointment.setStatus(AppointmentStatus.PENDING);
-            appointment.setUpdatedAt(Instant.now());
             try {
-                Appointment saved = appointmentRepository.saveAndFlush(appointment);
-                notificationService.notifyStatusChanged(saved);
-                return toPublicDto(toDto(saved));
+                AppointmentDto updated = attemptService.tryRescheduleAppointment(
+                        appointment.getId(),
+                        candidate.getId(),
+                        newDate,
+                        newStart,
+                        newEnd
+                );
+                return toPublicDto(updated);
             } catch (DataIntegrityViolationException ignored) {
-                // try next available specialist
+                // REQUIRES_NEW rolled back cleanly; try next specialist
             }
         }
 
         throw new ApiException(HttpStatus.CONFLICT, "The selected new time slot is not available.");
     }
 
-    private void verifyCustomerContact(Appointment appointment, String contact) {
-        String normalizedContact = contact == null ? "" : contact.trim();
-        String customerEmail = appointment.getCustomer().getEmail();
-        String customerPhoneDigits = appointment.getCustomer().getPhone().replaceAll("[^0-9]", "");
-        String inputPhoneDigits = normalizedContact.replaceAll("[^0-9]", "");
-
-        boolean emailMatches = normalizedContact.equalsIgnoreCase(customerEmail);
-        boolean phoneMatches = !inputPhoneDigits.isEmpty() && inputPhoneDigits.equals(customerPhoneDigits);
-        if (!emailMatches && !phoneMatches) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "The email or phone number does not match this appointment."
-            );
-        }
-    }
-
-    private void validateBookableWindow(LocalDate date, LocalTime start, LocalTime end) {
-        LocalDate today = LocalDate.now(clock);
-        LocalTime nowTime = LocalTime.now(clock);
-        if (date.isBefore(today) || (date.equals(today) && !start.isAfter(nowTime))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Appointment date and time must be in the future.");
-        }
-
-        SalonSettings settings = settingsService.getEntity();
-        if (settingsService.parseHolidays(settings).contains(date.toString())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected holiday.");
-        }
-
-        OpeningHourDto dayHours = settingsService.parseOpeningHours(settings).get(date.getDayOfWeek().name());
-        if (dayHours == null || dayHours.closed()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected day.");
-        }
-
-        LocalTime openTime = LocalTime.parse(dayHours.open());
-        LocalTime closeTime = LocalTime.parse(dayHours.close());
-        if (start.isBefore(openTime) || end.isAfter(closeTime)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Selected time is outside salon operating hours.");
-        }
-    }
-
     @Transactional(readOnly = true)
     public AppointmentDto getByReferenceCode(String referenceCode) {
         return appointmentRepository.findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
-                .map(this::toDto)
+                .map(attemptService::toDto)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
     }
 
@@ -416,7 +343,7 @@ public class BookingService {
         Sort sort = Sort.by(Sort.Order.desc("appointmentDate"), Sort.Order.desc("startTime"));
         return appointmentRepository.findAll(spec, sort)
                 .stream()
-                .map(this::toDto)
+                .map(attemptService::toDto)
                 .toList();
     }
 
@@ -440,7 +367,7 @@ public class BookingService {
         appointment.setUpdatedAt(Instant.now());
         Appointment saved = appointmentRepository.save(appointment);
         notificationService.notifyStatusChanged(saved);
-        return toDto(saved);
+        return attemptService.toDto(saved);
     }
 
     @Transactional(readOnly = true)
@@ -456,7 +383,7 @@ public class BookingService {
         List<AppointmentDto> upcoming = appointmentRepository.findUpcoming(today, BLOCKING_STATUSES)
                 .stream()
                 .limit(6)
-                .map(this::toDto)
+                .map(attemptService::toDto)
                 .toList();
 
         List<AppointmentDto> recent = searchAppointments(null, null, null, null)
@@ -469,9 +396,57 @@ public class BookingService {
         );
     }
 
+    @Transactional
+    protected Customer upsertCustomer(String fullName, String email, String phone) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        Customer customer = customerRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseGet(Customer::new);
+        customer.setFullName(fullName.trim());
+        customer.setEmail(normalizedEmail);
+        customer.setPhone(phone.trim());
+        customer.setUpdatedAt(Instant.now());
+        return customerRepository.save(customer);
+    }
+
+    private void verifyCustomerContact(Appointment appointment, String contact) {
+        String normalizedContact = contact == null ? "" : contact.trim();
+        String customerEmail = appointment.getCustomer().getEmail();
+        String customerPhoneDigits = appointment.getCustomer().getPhone().replaceAll("[^0-9]", "");
+        String inputPhoneDigits = normalizedContact.replaceAll("[^0-9]", "");
+
+        boolean emailMatches = normalizedContact.equalsIgnoreCase(customerEmail);
+        boolean phoneMatches = !inputPhoneDigits.isEmpty() && inputPhoneDigits.equals(customerPhoneDigits);
+        if (!emailMatches && !phoneMatches) {
+            throw new ApiException(HttpStatus.FORBIDDEN, VERIFICATION_FAILED_MSG);
+        }
+    }
+
+    private void validateBookableWindow(LocalDate date, LocalTime start, LocalTime end) {
+        LocalDate today = LocalDate.now(clock);
+        LocalTime nowTime = LocalTime.now(clock);
+        if (date.isBefore(today) || (date.equals(today) && !start.isAfter(nowTime))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Appointment date and time must be in the future.");
+        }
+
+        SalonSettings settings = settingsService.getEntity();
+        if (settingsService.parseHolidays(settings).contains(date.toString())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected holiday.");
+        }
+
+        OpeningHourDto dayHours = settingsService.parseOpeningHours(settings).get(date.getDayOfWeek().name());
+        if (dayHours == null || dayHours.closed()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected day.");
+        }
+
+        LocalTime openTime = LocalTime.parse(dayHours.open());
+        LocalTime closeTime = LocalTime.parse(dayHours.close());
+        if (start.isBefore(openTime) || end.isAfter(closeTime)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Selected time is outside salon operating hours.");
+        }
+    }
+
     private List<StaffMember> resolveCandidateStaff(Long staffId, Long serviceId) {
         List<StaffMember> qualified = staffRepository.findActiveByServiceId(serviceId);
-        // Fallback if a newly created service has no explicit staff_services mapping yet
         if (qualified.isEmpty()) {
             qualified = staffRepository.findByActiveTrueOrderByIdAsc();
         }
@@ -533,26 +508,6 @@ public class BookingService {
     }
 
     public AppointmentDto toDto(Appointment a) {
-        return new AppointmentDto(
-                a.getId(),
-                a.getReferenceCode(),
-                a.getService().getId(),
-                a.getService().getName(),
-                a.getService().getCategory().getName(),
-                a.getStaff() != null ? a.getStaff().getId() : null,
-                a.getStaff() != null ? a.getStaff().getFullName() : "Any Specialist",
-                a.getService().getPrice(),
-                a.getService().getDurationMinutes(),
-                a.getCustomer().getId(),
-                a.getCustomer().getFullName(),
-                a.getCustomer().getEmail(),
-                a.getCustomer().getPhone(),
-                a.getAppointmentDate(),
-                a.getStartTime().format(TIME_FORMAT),
-                a.getEndTime().format(TIME_FORMAT),
-                a.getStatus(),
-                a.getNotes(),
-                a.getCreatedAt()
-        );
+        return attemptService.toDto(a);
     }
 }

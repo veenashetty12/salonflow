@@ -1,22 +1,20 @@
 package com.salonflow;
 
 import com.salonflow.domain.AppointmentStatus;
-import com.salonflow.dto.Dtos.AvailabilityResponse;
-import com.salonflow.dto.Dtos.AppointmentDto;
-import com.salonflow.dto.Dtos.CreateAppointmentRequest;
+import com.salonflow.dto.Dtos.*;
 import com.salonflow.exception.ApiException;
+import com.salonflow.repository.AppointmentRepository;
 import com.salonflow.repository.SalonServiceRepository;
 import com.salonflow.service.BookingService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.*;
 import java.time.temporal.TemporalAdjusters;
 import java.util.UUID;
 
@@ -25,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@Transactional
 class BookingServiceTest {
 
     @Autowired
@@ -34,17 +31,36 @@ class BookingServiceTest {
     @Autowired
     private SalonServiceRepository serviceRepository;
 
+    @Autowired
+    private AppointmentRepository appointmentRepository;
+
+    @BeforeEach
+    void cleanAppointments() {
+        appointmentRepository.deleteAll();
+        bookingService.setClockForTest(Clock.system(ZoneId.of("Asia/Kolkata")));
+    }
+
+    @AfterEach
+    void restoreService() {
+        var service = serviceRepository.findById(1L).orElseThrow();
+        if (!service.isActive()) {
+            service.setActive(true);
+            serviceRepository.save(service);
+        }
+        bookingService.setClockForTest(Clock.system(ZoneId.of("Asia/Kolkata")));
+    }
+
     private LocalDate nextMonday() {
-        return LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        return LocalDate.now(ZoneId.of("Asia/Kolkata")).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     }
 
     private LocalDate nextSunday() {
-        return LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.SUNDAY));
+        return LocalDate.now(ZoneId.of("Asia/Kolkata")).with(TemporalAdjusters.next(DayOfWeek.SUNDAY));
     }
 
     @Test
     void rejectsPastDateAvailabilityAndBooking() {
-        LocalDate yesterday = LocalDate.now().minusDays(1);
+        LocalDate yesterday = LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1);
         AvailabilityResponse availability = bookingService.getAvailability(yesterday, 1L, null);
         assertThat(availability.closed()).isTrue();
         assertThat(availability.availableSlots()).isEmpty();
@@ -84,7 +100,7 @@ class BookingServiceTest {
     }
 
     @Test
-    void allowsConcurrentSlotsForDifferentStaffAndPreventsSameStaffOverlap() {
+    void allowsConcurrentSlotsForDifferentStaffAndEnforcesSpecialization() {
         LocalDate monday = nextMonday();
         String key = UUID.randomUUID().toString();
         CreateAppointmentRequest req = new CreateAppointmentRequest(
@@ -143,5 +159,74 @@ class BookingServiceTest {
         assertThatThrownBy(() -> bookingService.createAppointment(req))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("no longer active");
+    }
+
+    @Test
+    void rescheduleWorksForFreeAndOverlappingOwnSlotAndRejectsTakenSlot() {
+        LocalDate monday = nextMonday();
+
+        AppointmentDto first = bookingService.createAppointment(new CreateAppointmentRequest(
+                1L, 1L, monday, LocalTime.of(10, 0),
+                "Alice", "alice@example.com", "+15550001111", null, UUID.randomUUID().toString()
+        ));
+        bookingService.updateStatus(first.id(), AppointmentStatus.CONFIRMED);
+
+        // Another booking on 14:00 - 15:00 with specialist 1
+        bookingService.createAppointment(new CreateAppointmentRequest(
+                1L, 1L, monday, LocalTime.of(14, 0),
+                "Bob", "bob@example.com", "+15550002222", null, UUID.randomUUID().toString()
+        ));
+
+        // 1. Reschedule onto taken 14:00 slot fails and original stays CONFIRMED at 10:00
+        assertThatThrownBy(() -> bookingService.reschedulePublicAppointment(
+                first.referenceCode(),
+                new RescheduleAppointmentRequest("alice@example.com", monday, LocalTime.of(14, 0), 1L)
+        ))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        AppointmentDto afterFailed = bookingService.getByReferenceCode(first.referenceCode());
+        assertThat(afterFailed.startTime()).isEqualTo("10:00");
+        assertThat(afterFailed.status()).isEqualTo(AppointmentStatus.CONFIRMED);
+
+        // 2. Reschedule overlapping its own old time (10:00-11:00 -> 10:30-11:30) succeeds
+        PublicAppointmentDto overlappedOwn = bookingService.reschedulePublicAppointment(
+                first.referenceCode(),
+                new RescheduleAppointmentRequest("alice@example.com", monday, LocalTime.of(10, 30), 1L)
+        );
+        assertThat(overlappedOwn.startTime()).isEqualTo("10:30");
+        assertThat(overlappedOwn.status()).isEqualTo(AppointmentStatus.PENDING);
+
+        // 3. Reschedule onto free 12:00 slot succeeds
+        PublicAppointmentDto freeSlot = bookingService.reschedulePublicAppointment(
+                first.referenceCode(),
+                new RescheduleAppointmentRequest("alice@example.com", monday, LocalTime.of(12, 0), 1L)
+        );
+        assertThat(freeSlot.startTime()).isEqualTo("12:00");
+    }
+
+    @Test
+    void enforcesTwoHourCutoffOnCancelAndReschedule() {
+        LocalDate monday = nextMonday();
+        AppointmentDto created = bookingService.createAppointment(new CreateAppointmentRequest(
+                1L, 1L, monday, LocalTime.of(10, 0),
+                "Cutoff User", "cutoff@example.com", "+15550003333", null, UUID.randomUUID().toString()
+        ));
+
+        // Simulate clock at 09:00 on the same Monday (only 1 hour before 10:00 slot)
+        Instant oneHourBefore = ZonedDateTime.of(monday, LocalTime.of(9, 0), ZoneId.of("Asia/Kolkata")).toInstant();
+        bookingService.setClockForTest(Clock.fixed(oneHourBefore, ZoneId.of("Asia/Kolkata")));
+
+        assertThatThrownBy(() -> bookingService.cancelPublicAppointment(created.referenceCode(), "cutoff@example.com"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("at least 2 hours");
+
+        assertThatThrownBy(() -> bookingService.reschedulePublicAppointment(
+                created.referenceCode(),
+                new RescheduleAppointmentRequest("cutoff@example.com", monday.plusDays(1), LocalTime.of(12, 0), 1L)
+        ))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("at least 2 hours");
     }
 }
