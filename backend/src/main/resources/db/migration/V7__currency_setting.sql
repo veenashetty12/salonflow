@@ -1,0 +1,2 @@
+ALTER TABLE salon_settings
+    ADD COLUMN IF NOT EXISTS currency_code VARCHAR(8) NOT NULL DEFAULT 'USD';

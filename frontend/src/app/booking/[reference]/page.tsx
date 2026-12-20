@@ -4,12 +4,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, formatTime12h, publicApi } from "@/lib/api";
-import type { PublicAppointment } from "@/lib/types";
+import type { AvailabilityResponse, PublicAppointment } from "@/lib/types";
 import { PublicShell } from "@/components/PublicShell";
 import { StatusBadge } from "@/components/StatusBadge";
+
+function todayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export default function BookingConfirmationPage() {
   const params = useParams<{ reference: string }>();
@@ -17,26 +25,58 @@ export default function BookingConfirmationPage() {
 
   const [appointment, setAppointment] = useState<PublicAppointment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showCancelPrompt, setShowCancelPrompt] = useState(false);
+  const [cancelContact, setCancelContact] = useState("");
   const [cancelling, setCancelling] = useState(false);
+
+  const [showReschedulePrompt, setShowReschedulePrompt] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState(todayIso());
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [rescheduleContact, setRescheduleContact] = useState("");
+  const [rescheduleAvailability, setRescheduleAvailability] =
+    useState<AvailabilityResponse | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!reference) return;
     publicApi
       .getAppointmentByReference(reference)
-      .then(setAppointment)
+      .then((apt) => {
+        setAppointment(apt);
+        setRescheduleDate(apt.appointmentDate);
+      })
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Appointment not found.");
       })
       .finally(() => setLoading(false));
   }, [reference]);
 
-  async function handleCancel() {
-    if (!appointment || cancelling) return;
+  useEffect(() => {
+    if (!showReschedulePrompt || !appointment?.serviceId || !rescheduleDate) return;
+    setLoadingSlots(true);
+    setRescheduleTime("");
+    publicApi
+      .getAvailability(rescheduleDate, appointment.serviceId)
+      .then(setRescheduleAvailability)
+      .catch(() => setRescheduleAvailability(null))
+      .finally(() => setLoadingSlots(false));
+  }, [showReschedulePrompt, appointment?.serviceId, rescheduleDate]);
+
+  async function handleCancel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!appointment || cancelling || !cancelContact.trim()) return;
     setCancelling(true);
     try {
-      const updated = await publicApi.cancelAppointment(appointment.referenceCode);
+      const updated = await publicApi.cancelAppointment(
+        appointment.referenceCode,
+        cancelContact.trim()
+      );
       setAppointment(updated);
+      setShowCancelPrompt(false);
+      setCancelContact("");
       toast.success("Your appointment has been cancelled.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Unable to cancel appointment.");
@@ -45,7 +85,28 @@ export default function BookingConfirmationPage() {
     }
   }
 
-  const canCancel =
+  async function handleReschedule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!appointment || rescheduling || !rescheduleTime || !rescheduleContact.trim()) return;
+    setRescheduling(true);
+    try {
+      const updated = await publicApi.rescheduleAppointment(appointment.referenceCode, {
+        contact: rescheduleContact.trim(),
+        appointmentDate: rescheduleDate,
+        startTime: rescheduleTime,
+      });
+      setAppointment(updated);
+      setShowReschedulePrompt(false);
+      setRescheduleContact("");
+      toast.success("Appointment rescheduled! Awaiting salon confirmation.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to reschedule appointment.");
+    } finally {
+      setRescheduling(false);
+    }
+  }
+
+  const canModify =
     appointment?.status === "PENDING" || appointment?.status === "CONFIRMED";
 
   return (
@@ -154,23 +215,148 @@ export default function BookingConfirmationPage() {
               </div>
             </dl>
 
+            {canModify && showCancelPrompt && (
+              <form
+                onSubmit={handleCancel}
+                className="mt-6 rounded-md border border-red-200 bg-red-50/60 p-4"
+              >
+                <label
+                  htmlFor="cancel-contact"
+                  className="block text-xs font-medium text-charcoal"
+                >
+                  Enter the email address or phone number used for this booking to confirm cancellation:
+                </label>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="cancel-contact"
+                    type="text"
+                    required
+                    value={cancelContact}
+                    onChange={(e) => setCancelContact(e.target.value)}
+                    placeholder="you@example.com or phone number"
+                    className="flex-1 rounded-md border border-sand bg-white px-3 py-2 text-sm text-charcoal"
+                  />
+                  <button
+                    type="submit"
+                    disabled={cancelling}
+                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {cancelling ? "Cancelling..." : "Confirm Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelPrompt(false)}
+                    className="rounded-md border border-sand bg-white px-3 py-2 text-sm text-warmgrey hover:bg-beige"
+                  >
+                    Keep
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {canModify && showReschedulePrompt && (
+              <form
+                onSubmit={handleReschedule}
+                className="mt-6 space-y-4 rounded-md border border-sand bg-ivory/80 p-4"
+              >
+                <p className="text-xs font-medium text-charcoal">
+                  Select a new date and time (your existing slot is updated atomically):
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs text-warmgrey">New Date</label>
+                    <div className="relative mt-1">
+                      <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-warmgrey" />
+                      <input
+                        type="date"
+                        min={todayIso()}
+                        required
+                        value={rescheduleDate}
+                        onChange={(e) => setRescheduleDate(e.target.value)}
+                        className="w-full rounded-md border border-sand bg-white py-2 pl-8 pr-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-warmgrey">Verify Email or Phone</label>
+                    <input
+                      type="text"
+                      required
+                      value={rescheduleContact}
+                      onChange={(e) => setRescheduleContact(e.target.value)}
+                      placeholder="you@example.com or phone"
+                      className="mt-1 w-full rounded-md border border-sand bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-warmgrey">Available Time Slots</label>
+                  {loadingSlots ? (
+                    <p className="mt-2 text-xs text-warmgrey">Loading slots...</p>
+                  ) : rescheduleAvailability?.closed ? (
+                    <p className="mt-2 text-xs text-amber-700">
+                      {rescheduleAvailability.closedReason || "Salon is closed on this date."}
+                    </p>
+                  ) : !rescheduleAvailability?.availableSlots.length ? (
+                    <p className="mt-2 text-xs text-warmgrey">No open slots on this date.</p>
+                  ) : (
+                    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {rescheduleAvailability.availableSlots.map((slot) => (
+                        <button
+                          key={slot.startTime}
+                          type="button"
+                          onClick={() => setRescheduleTime(slot.startTime)}
+                          className={`rounded border px-2 py-1.5 text-xs font-medium ${
+                            rescheduleTime === slot.startTime
+                              ? "border-rose bg-rose text-white"
+                              : "border-sand bg-white text-charcoal hover:bg-beige"
+                          }`}
+                        >
+                          {slot.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowReschedulePrompt(false)}
+                    className="rounded-md border border-sand bg-white px-3 py-2 text-xs font-medium text-warmgrey"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={rescheduling || !rescheduleTime}
+                    className="rounded-md bg-rose px-4 py-2 text-xs font-medium text-white hover:bg-rose-hover disabled:opacity-50"
+                  >
+                    {rescheduling ? "Updating..." : "Confirm Reschedule"}
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-              {canCancel && (
+              {canModify && !showCancelPrompt && !showReschedulePrompt && (
                 <>
                   <button
                     type="button"
-                    disabled={cancelling}
-                    onClick={handleCancel}
-                    className="rounded-md border border-red-200 bg-red-50 px-5 py-3 text-center text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    {cancelling ? "Cancelling..." : "Cancel Appointment"}
-                  </button>
-                  <Link
-                    href="/book"
+                    onClick={() => setShowReschedulePrompt(true)}
                     className="rounded-md border border-sand bg-white px-5 py-3 text-center text-sm font-medium text-charcoal hover:bg-beige"
                   >
-                    Reschedule (New Time)
-                  </Link>
+                    Reschedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelPrompt(true)}
+                    className="rounded-md border border-red-200 bg-red-50 px-5 py-3 text-center text-sm font-medium text-red-700 hover:bg-red-100"
+                  >
+                    Cancel Appointment
+                  </button>
                 </>
               )}
               <Link

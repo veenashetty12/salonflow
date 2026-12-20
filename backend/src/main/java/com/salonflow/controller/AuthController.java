@@ -3,6 +3,7 @@ package com.salonflow.controller;
 import com.salonflow.domain.AdminUser;
 import com.salonflow.dto.Dtos.AdminProfileDto;
 import com.salonflow.dto.Dtos.AuthResponse;
+import com.salonflow.dto.Dtos.ChangePasswordRequest;
 import com.salonflow.dto.Dtos.LoginRequest;
 import com.salonflow.exception.ApiException;
 import com.salonflow.repository.AdminUserRepository;
@@ -94,5 +95,24 @@ public class AuthController {
         AdminUser admin = adminUserRepository.findByEmailIgnoreCase(authentication.getName())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Admin account not found."));
         return new AdminProfileDto(admin.getId(), admin.getEmail(), admin.getFullName(), admin.getRole());
+    }
+
+    @PostMapping("/change-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest req) {
+        if (authentication == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+        AdminUser admin = adminUserRepository.findByEmailIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Admin account not found."));
+
+        if (!passwordEncoder.matches(req.currentPassword(), admin.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Current password is incorrect.");
+        }
+
+        admin.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        adminUserRepository.save(admin);
     }
 }

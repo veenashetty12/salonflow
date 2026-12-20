@@ -74,7 +74,10 @@ export const publicApi = {
   getSettings: () => request<SalonSettings>("/api/public/settings"),
   getCategories: () => request<ServiceCategory[]>("/api/public/categories"),
   getServices: () => request<SalonService[]>("/api/public/services"),
-  getStaff: () => request<StaffMember[]>("/api/public/staff"),
+  getStaff: (serviceId?: number) =>
+    request<StaffMember[]>(
+      `/api/public/staff${serviceId ? `?serviceId=${serviceId}` : ""}`
+    ),
   getAvailability: (date: string, serviceId: number, staffId?: number | null) =>
     request<AvailabilityResponse>(
       `/api/public/availability?date=${encodeURIComponent(date)}&serviceId=${serviceId}${
@@ -88,10 +91,27 @@ export const publicApi = {
     }),
   getAppointmentByReference: (ref: string) =>
     request<PublicAppointment>(`/api/public/appointments/${encodeURIComponent(ref)}`),
-  cancelAppointment: (ref: string) =>
+  cancelAppointment: (ref: string, contact: string) =>
     request<PublicAppointment>(`/api/public/appointments/${encodeURIComponent(ref)}/cancel`, {
       method: "POST",
+      body: JSON.stringify({ contact }),
     }),
+  rescheduleAppointment: (
+    ref: string,
+    payload: {
+      contact: string;
+      appointmentDate: string;
+      startTime: string;
+      staffId?: number | null;
+    }
+  ) =>
+    request<PublicAppointment>(
+      `/api/public/appointments/${encodeURIComponent(ref)}/reschedule`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
 };
 
 // Auth APIs (HttpOnly cookie session)
@@ -106,6 +126,11 @@ export const authApi = {
       method: "POST",
     }),
   me: () => request<AdminProfile>("/api/auth/me"),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
 };
 
 // Admin APIs
@@ -177,12 +202,43 @@ export const adminApi = {
       method: "PUT",
       body: JSON.stringify(settings),
     }),
+  getStaff: () => request<StaffMember[]>("/api/admin/staff"),
+  createStaff: (payload: {
+    fullName: string;
+    specialty: string;
+    bio?: string | null;
+    avatarUrl?: string | null;
+    active: boolean;
+    serviceIds: number[];
+  }) =>
+    request<StaffMember>("/api/admin/staff", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateStaff: (
+    id: number,
+    payload: {
+      fullName: string;
+      specialty: string;
+      bio?: string | null;
+      avatarUrl?: string | null;
+      active: boolean;
+      serviceIds: number[];
+    }
+  ) =>
+    request<StaffMember>(`/api/admin/staff/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  toggleStaff: (id: number) =>
+    request<StaffMember>(`/api/admin/staff/${id}/toggle`, { method: "PATCH" }),
 };
 
-export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("en-US", {
+export function formatCurrency(amount: number, currencyCode = "USD"): string {
+  const locale = currencyCode === "INR" ? "en-IN" : "en-US";
+  return new Intl.NumberFormat(locale, {
     style: "currency",
-    currency: "USD",
+    currency: currencyCode || "USD",
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(amount);

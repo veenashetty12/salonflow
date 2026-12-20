@@ -2,6 +2,8 @@ package com.salonflow.domain;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "staff")
@@ -26,6 +28,14 @@ public class StaffMember {
     @Column(nullable = false)
     private boolean active = true;
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "staff_services",
+            joinColumns = @JoinColumn(name = "staff_id"),
+            inverseJoinColumns = @JoinColumn(name = "service_id")
+    )
+    private Set<SalonService> services = new HashSet<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -40,5 +50,7 @@ public class StaffMember {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public Set<SalonService> getServices() { return services; }
+    public void setServices(Set<SalonService> services) { this.services = services; }
     public Instant getCreatedAt() { return createdAt; }
 }

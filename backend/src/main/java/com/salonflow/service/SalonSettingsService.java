@@ -45,6 +45,7 @@ public class SalonSettingsService {
         entity.setInstagramUrl(dto.instagramUrl());
         entity.setFacebookUrl(dto.facebookUrl());
         entity.setSlotIntervalMinutes(dto.slotIntervalMinutes());
+        entity.setCurrencyCode(dto.currencyCode() != null && !dto.currencyCode().isBlank() ? dto.currencyCode().trim().toUpperCase() : "USD");
         try {
             entity.setOpeningHoursJson(objectMapper.writeValueAsString(dto.openingHours()));
             entity.setHolidaysJson(objectMapper.writeValueAsString(dto.holidays()));
@@ -87,6 +88,7 @@ public class SalonSettingsService {
                 entity.getInstagramUrl(),
                 entity.getFacebookUrl(),
                 entity.getSlotIntervalMinutes(),
+                entity.getCurrencyCode(),
                 parseOpeningHours(entity),
                 parseHolidays(entity)
         );

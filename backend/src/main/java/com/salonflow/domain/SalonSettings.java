@@ -37,6 +37,9 @@ public class SalonSettings {
     @Column(name = "slot_interval_minutes", nullable = false)
     private int slotIntervalMinutes = 30;
 
+    @Column(name = "currency_code", nullable = false, length = 8)
+    private String currencyCode = "USD";
+
     @Column(name = "opening_hours_json", nullable = false, columnDefinition = "TEXT")
     private String openingHoursJson;
 
@@ -66,6 +69,8 @@ public class SalonSettings {
     public void setFacebookUrl(String facebookUrl) { this.facebookUrl = facebookUrl; }
     public int getSlotIntervalMinutes() { return slotIntervalMinutes; }
     public void setSlotIntervalMinutes(int slotIntervalMinutes) { this.slotIntervalMinutes = slotIntervalMinutes; }
+    public String getCurrencyCode() { return currencyCode; }
+    public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
     public String getOpeningHoursJson() { return openingHoursJson; }
     public void setOpeningHoursJson(String openingHoursJson) { this.openingHoursJson = openingHoursJson; }
     public String getHolidaysJson() { return holidaysJson; }

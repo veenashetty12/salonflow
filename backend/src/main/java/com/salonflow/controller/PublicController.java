@@ -45,8 +45,8 @@ public class PublicController {
     }
 
     @GetMapping("/staff")
-    public List<StaffMemberDto> getActiveStaff() {
-        return bookingService.getActiveStaff();
+    public List<StaffMemberDto> getActiveStaff(@RequestParam(required = false) Long serviceId) {
+        return bookingService.getActiveStaff(serviceId);
     }
 
     @GetMapping("/availability")
@@ -69,7 +69,16 @@ public class PublicController {
     }
 
     @PostMapping("/appointments/{referenceCode}/cancel")
-    public PublicAppointmentDto cancelAppointment(@PathVariable String referenceCode) {
-        return bookingService.cancelPublicAppointment(referenceCode);
+    public PublicAppointmentDto cancelAppointment(
+            @PathVariable String referenceCode,
+            @Valid @RequestBody CancelAppointmentRequest req) {
+        return bookingService.cancelPublicAppointment(referenceCode, req.contact());
+    }
+
+    @PostMapping("/appointments/{referenceCode}/reschedule")
+    public PublicAppointmentDto rescheduleAppointment(
+            @PathVariable String referenceCode,
+            @Valid @RequestBody RescheduleAppointmentRequest req) {
+        return bookingService.reschedulePublicAppointment(referenceCode, req);
     }
 }

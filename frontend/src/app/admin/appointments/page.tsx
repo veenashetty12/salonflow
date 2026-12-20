@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, List, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, formatCurrency, formatTime12h } from "@/lib/api";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
@@ -17,6 +17,24 @@ const STATUS_OPTIONS: Array<{ value: AppointmentStatus | ""; label: string }> = 
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
+const PAGE_SIZE = 10;
+
+function getWeekDates(anchorDate: string): string[] {
+  const base = anchorDate ? new Date(`${anchorDate}T00:00:00`) : new Date();
+  const day = base.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(base);
+  monday.setDate(base.getDate() + diffToMonday);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${dd}`;
+  });
+}
+
 export default function AdminAppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,6 +43,8 @@ export default function AdminAppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "">("");
   const [fromDate, setFromDate] = useState("");
   const [query, setQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Appointment | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
 
@@ -37,7 +57,10 @@ export default function AdminAppointmentsPage() {
         fromDate: fromDate || undefined,
         q: query.trim() || undefined,
       })
-      .then(setAppointments)
+      .then((res) => {
+        setAppointments(res);
+        setPage(0);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load appointments."))
       .finally(() => setLoading(false));
   }, [statusFilter, fromDate, query]);
@@ -60,16 +83,51 @@ export default function AdminAppointmentsPage() {
     }
   }
 
+  const totalPages = Math.max(1, Math.ceil(appointments.length / PAGE_SIZE));
+  const pagedAppointments = useMemo(
+    () => appointments.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE),
+    [appointments, page]
+  );
+
+  const weekDates = useMemo(() => getWeekDates(fromDate), [fromDate]);
+
   return (
     <AdminShell>
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold text-charcoal sm:text-3xl">
-            Appointments
-          </h1>
-          <p className="mt-1 text-sm text-warmgrey">
-            Review incoming booking requests and update appointment statuses.
-          </p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="font-serif text-2xl font-semibold text-charcoal sm:text-3xl">
+              Appointments
+            </h1>
+            <p className="mt-1 text-sm text-warmgrey">
+              Review incoming booking requests, switch to calendar view, and update statuses.
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-md border border-stone-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${
+                viewMode === "list" ? "bg-rose text-white" : "text-warmgrey hover:text-charcoal"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${
+                viewMode === "calendar"
+                  ? "bg-rose text-white"
+                  : "text-warmgrey hover:text-charcoal"
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Week Calendar
+            </button>
+          </div>
         </div>
 
         {/* Filters */}
@@ -114,6 +172,56 @@ export default function AdminAppointmentsPage() {
           <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {error}
           </div>
+        ) : viewMode === "calendar" ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+            {weekDates.map((dateStr) => {
+              const dayApts = appointments
+                .filter((a) => a.appointmentDate === dateStr)
+                .sort((a, b) => a.startTime.localeCompare(b.startTime));
+              const dayLabel = new Date(`${dateStr}T00:00:00`).toLocaleDateString("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              });
+              return (
+                <div
+                  key={dateStr}
+                  className="flex min-h-[220px] flex-col rounded-lg border border-stone-200 bg-white p-3"
+                >
+                  <p className="border-b border-stone-100 pb-2 text-xs font-semibold text-charcoal">
+                    {dayLabel}
+                  </p>
+                  {dayApts.length === 0 ? (
+                    <p className="mt-4 text-xs text-warmgrey">No bookings</p>
+                  ) : (
+                    <div className="mt-2 space-y-2">
+                      {dayApts.map((apt) => (
+                        <button
+                          key={apt.id}
+                          type="button"
+                          onClick={() => setSelected(apt)}
+                          className="w-full rounded border border-stone-200 bg-ivory/60 p-2 text-left text-xs hover:border-rose"
+                        >
+                          <p className="font-semibold text-charcoal">
+                            {formatTime12h(apt.startTime)}
+                          </p>
+                          <p className="truncate font-medium text-charcoal">
+                            {apt.customerName}
+                          </p>
+                          <p className="truncate text-[11px] text-warmgrey">
+                            {apt.serviceName}
+                          </p>
+                          <div className="mt-1">
+                            <StatusBadge status={apt.status} />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         ) : appointments.length === 0 ? (
           <div className="rounded-lg border border-stone-200 bg-white p-10 text-center text-sm text-warmgrey">
             No appointments match your current filters.
@@ -134,7 +242,7 @@ export default function AdminAppointmentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {appointments.map((apt) => (
+                  {pagedAppointments.map((apt) => (
                     <tr key={apt.id} className="hover:bg-stone-50/60">
                       <td className="px-4 py-3.5 font-mono text-xs font-semibold">
                         {apt.referenceCode}
@@ -215,7 +323,7 @@ export default function AdminAppointmentsPage() {
 
             {/* Mobile Cards */}
             <div className="space-y-3 md:hidden">
-              {appointments.map((apt) => (
+              {pagedAppointments.map((apt) => (
                 <div
                   key={apt.id}
                   className="rounded-lg border border-stone-200 bg-white p-4 space-y-3"
@@ -232,7 +340,7 @@ export default function AdminAppointmentsPage() {
                   <div className="text-xs text-warmgrey">
                     <p className="text-sm text-charcoal">{apt.serviceName}</p>
                     <p className="mt-0.5">
-                      {apt.appointmentDate} · {formatTime12h(apt.startTime)}
+                      {apt.appointmentDate} · {formatTime12h(apt.startTime)} · {apt.staffName}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 pt-1">
@@ -274,6 +382,35 @@ export default function AdminAppointmentsPage() {
                 </div>
               ))}
             </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-4 py-3 text-xs text-warmgrey">
+                <span>
+                  Page {page + 1} of {totalPages} ({appointments.length} total)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    className="inline-flex items-center gap-1 rounded border border-stone-200 px-2.5 py-1 font-medium text-charcoal hover:bg-stone-100 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page + 1 >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                    className="inline-flex items-center gap-1 rounded border border-stone-200 px-2.5 py-1 font-medium text-charcoal hover:bg-stone-100 disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -309,6 +446,10 @@ export default function AdminAppointmentsPage() {
                 <dd>
                   <StatusBadge status={selected.status} />
                 </dd>
+              </div>
+              <div className="flex justify-between py-2.5">
+                <dt className="text-warmgrey">Specialist</dt>
+                <dd className="font-medium">{selected.staffName}</dd>
               </div>
               <div className="flex justify-between py-2.5">
                 <dt className="text-warmgrey">Date &amp; Time</dt>

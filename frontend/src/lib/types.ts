@@ -21,6 +21,7 @@ export interface SalonSettings {
   instagramUrl?: string | null;
   facebookUrl?: string | null;
   slotIntervalMinutes: number;
+  currencyCode: string;
   openingHours: Record<string, OpeningHour>;
   holidays: string[];
 }
@@ -53,6 +54,7 @@ export interface StaffMember {
   bio?: string | null;
   avatarUrl?: string | null;
   active: boolean;
+  serviceIds: number[];
 }
 
 export interface TimeSlot {
@@ -84,6 +86,7 @@ export interface CreateAppointmentPayload {
 
 export interface PublicAppointment {
   referenceCode: string;
+  serviceId: number;
   serviceName: string;
   categoryName: string;
   staffName: string;

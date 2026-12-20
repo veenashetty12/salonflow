@@ -72,12 +72,24 @@ class SecurityAndApiIntegrationTest {
         JsonNode created = objectMapper.readTree(bookingRes.getResponse().getContentAsString());
         String referenceCode = created.get("referenceCode").asText();
 
-        // 2. Public reference lookup omits customer PII and supports customer cancellation
+        // 2. Public reference lookup omits customer PII
         mockMvc.perform(get("/api/public/appointments/" + referenceCode))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.referenceCode").value(referenceCode))
                 .andExpect(jsonPath("$.staffName").exists())
                 .andExpect(jsonPath("$.customerEmail").doesNotExist());
+
+        // 2b. Public cancellation rejects wrong contact and succeeds with matching email
+        mockMvc.perform(post("/api/public/appointments/" + referenceCode + "/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contact\": \"wrong@example.com\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/public/appointments/" + referenceCode + "/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contact\": \"sophia@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         // 3. Admin logs in (sets HttpOnly cookie)
         String loginPayload = """

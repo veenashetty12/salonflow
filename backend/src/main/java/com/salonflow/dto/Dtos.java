@@ -28,6 +28,7 @@ public final class Dtos {
             String instagramUrl,
             String facebookUrl,
             @Min(15) @Max(120) int slotIntervalMinutes,
+            @NotBlank @Size(max = 8) String currencyCode,
             @NotNull Map<String, OpeningHourDto> openingHours,
             @NotNull List<String> holidays
     ) {}
@@ -70,7 +71,31 @@ public final class Dtos {
             String specialty,
             String bio,
             String avatarUrl,
-            boolean active
+            boolean active,
+            List<Long> serviceIds
+    ) {}
+
+    public record SaveStaffRequest(
+            @NotBlank(message = "Full name is required.") @Size(max = 120) String fullName,
+            @NotBlank(message = "Specialty is required.") @Size(max = 120) String specialty,
+            @Size(max = 1000) String bio,
+            @Size(max = 500) String avatarUrl,
+            boolean active,
+            List<Long> serviceIds
+    ) {}
+
+    public record RescheduleAppointmentRequest(
+            @NotBlank(message = "Please enter your email address or phone number.") String contact,
+            @NotNull(message = "Please select a new appointment date.") LocalDate appointmentDate,
+            @NotNull(message = "Please select a new time slot.") LocalTime startTime,
+            Long staffId
+    ) {}
+
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Current password is required.") String currentPassword,
+            @NotBlank(message = "New password is required.")
+            @Size(min = 8, max = 100, message = "New password must be at least 8 characters.")
+            String newPassword
     ) {}
 
     public record TimeSlotDto(
@@ -107,6 +132,7 @@ public final class Dtos {
      */
     public record PublicAppointmentDto(
             String referenceCode,
+            Long serviceId,
             String serviceName,
             String categoryName,
             String staffName,
@@ -143,6 +169,11 @@ public final class Dtos {
 
     public record UpdateAppointmentStatusRequest(
             @NotNull(message = "Status is required.") AppointmentStatus status
+    ) {}
+
+    public record CancelAppointmentRequest(
+            @NotBlank(message = "Please enter your email address or phone number to confirm cancellation.")
+            String contact
     ) {}
 
     public record LoginRequest(

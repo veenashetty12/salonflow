@@ -52,11 +52,19 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffMemberDto> getActiveStaff() {
-        return staffRepository.findByActiveTrueOrderByIdAsc()
-                .stream()
+    public List<StaffMemberDto> getActiveStaff(Long serviceId) {
+        List<StaffMember> members = (serviceId != null)
+                ? staffRepository.findActiveByServiceId(serviceId)
+                : staffRepository.findByActiveTrueOrderByIdAsc();
+        return members.stream()
                 .map(s -> new StaffMemberDto(
-                        s.getId(), s.getFullName(), s.getSpecialty(), s.getBio(), s.getAvatarUrl(), s.isActive()
+                        s.getId(),
+                        s.getFullName(),
+                        s.getSpecialty(),
+                        s.getBio(),
+                        s.getAvatarUrl(),
+                        s.isActive(),
+                        s.getServices().stream().map(SalonService::getId).sorted().toList()
                 ))
                 .toList();
     }
@@ -69,7 +77,7 @@ public class BookingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This service is currently unavailable for booking.");
         }
 
-        List<StaffMember> candidateStaff = resolveCandidateStaff(staffId);
+        List<StaffMember> candidateStaff = resolveCandidateStaff(staffId, serviceId);
         if (candidateStaff.isEmpty()) {
             return new AvailabilityResponse(date, serviceId, staffId, true, "No specialists are currently available.", List.of());
         }
@@ -158,14 +166,19 @@ public class BookingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Selected time is outside salon operating hours.");
         }
 
-        List<StaffMember> candidateStaff = resolveCandidateStaff(req.staffId());
+        List<StaffMember> candidateStaff = resolveCandidateStaff(req.staffId(), service.getId());
         List<Appointment> existing = appointmentRepository.findByDateAndStatusIn(req.appointmentDate(), BLOCKING_STATUSES);
 
-        StaffMember assignedStaff = findFirstAvailableStaff(req.startTime(), endTime, candidateStaff, existing)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.CONFLICT,
-                        "This time slot is no longer available. Please choose another time."
-                ));
+        List<StaffMember> availableCandidates = candidateStaff.stream()
+                .filter(member -> isStaffFree(req.startTime(), endTime, member, existing))
+                .toList();
+
+        if (availableCandidates.isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "This time slot is no longer available. Please choose another time."
+            );
+        }
 
         String normalizedEmail = req.email().trim().toLowerCase(Locale.ROOT);
         Customer customer = customerRepository.findByEmailIgnoreCase(normalizedEmail)
@@ -176,34 +189,40 @@ public class BookingService {
         customer.setUpdatedAt(Instant.now());
         customer = customerRepository.save(customer);
 
-        Appointment appointment = new Appointment();
-        appointment.setReferenceCode(generateReferenceCode());
-        appointment.setService(service);
-        appointment.setCustomer(customer);
-        appointment.setStaff(assignedStaff);
-        appointment.setAppointmentDate(req.appointmentDate());
-        appointment.setStartTime(req.startTime());
-        appointment.setEndTime(endTime);
-        appointment.setStatus(AppointmentStatus.PENDING);
-        appointment.setNotes(req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : null);
-        appointment.setIdempotencyKey(
-                req.idempotencyKey() != null && !req.idempotencyKey().isBlank() ? req.idempotencyKey().trim() : null
-        );
+        String normalizedKey = req.idempotencyKey() != null && !req.idempotencyKey().isBlank()
+                ? req.idempotencyKey().trim()
+                : null;
+        String cleanNotes = req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : null;
 
-        try {
-            Appointment saved = appointmentRepository.saveAndFlush(appointment);
-            notificationService.notifyBookingCreated(saved);
-            return toDto(saved);
-        } catch (DataIntegrityViolationException ex) {
-            if (appointment.getIdempotencyKey() != null) {
-                Optional<Appointment> concurrentDup =
-                        appointmentRepository.findByIdempotencyKey(appointment.getIdempotencyKey());
-                if (concurrentDup.isPresent()) {
-                    return toDto(concurrentDup.get());
+        // If "Any available" was chosen, retry with the next free specialist if a concurrent request claims the first one.
+        for (StaffMember candidate : availableCandidates) {
+            Appointment appointment = new Appointment();
+            appointment.setReferenceCode(generateReferenceCode());
+            appointment.setService(service);
+            appointment.setCustomer(customer);
+            appointment.setStaff(candidate);
+            appointment.setAppointmentDate(req.appointmentDate());
+            appointment.setStartTime(req.startTime());
+            appointment.setEndTime(endTime);
+            appointment.setStatus(AppointmentStatus.PENDING);
+            appointment.setNotes(cleanNotes);
+            appointment.setIdempotencyKey(normalizedKey);
+
+            try {
+                Appointment saved = appointmentRepository.saveAndFlush(appointment);
+                notificationService.notifyBookingCreated(saved);
+                return toDto(saved);
+            } catch (DataIntegrityViolationException ex) {
+                if (normalizedKey != null) {
+                    Optional<Appointment> concurrentDup = appointmentRepository.findByIdempotencyKey(normalizedKey);
+                    if (concurrentDup.isPresent()) {
+                        return toDto(concurrentDup.get());
+                    }
                 }
             }
-            throw new ApiException(HttpStatus.CONFLICT, "This time slot is no longer available. Please choose another time.");
         }
+
+        throw new ApiException(HttpStatus.CONFLICT, "This time slot is no longer available. Please choose another time.");
     }
 
     @Transactional
@@ -217,9 +236,23 @@ public class BookingService {
     }
 
     @Transactional
-    public PublicAppointmentDto cancelPublicAppointment(String referenceCode) {
+    public PublicAppointmentDto cancelPublicAppointment(String referenceCode, String contact) {
         Appointment appointment = appointmentRepository.findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
+
+        String normalizedContact = contact == null ? "" : contact.trim();
+        String customerEmail = appointment.getCustomer().getEmail();
+        String customerPhoneDigits = appointment.getCustomer().getPhone().replaceAll("[^0-9]", "");
+        String inputPhoneDigits = normalizedContact.replaceAll("[^0-9]", "");
+
+        boolean emailMatches = normalizedContact.equalsIgnoreCase(customerEmail);
+        boolean phoneMatches = !inputPhoneDigits.isEmpty() && inputPhoneDigits.equals(customerPhoneDigits);
+        if (!emailMatches && !phoneMatches) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "The email or phone number does not match this appointment."
+            );
+        }
 
         if (appointment.getStatus() != AppointmentStatus.PENDING &&
                 appointment.getStatus() != AppointmentStatus.CONFIRMED) {
@@ -229,11 +262,123 @@ public class BookingService {
             );
         }
 
+        LocalDateTime slotStart = LocalDateTime.of(appointment.getAppointmentDate(), appointment.getStartTime());
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!slotStart.isAfter(now.plusHours(2))) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Online cancellation is only available at least 2 hours before the appointment. Please call the salon directly."
+            );
+        }
+
         appointment.setStatus(AppointmentStatus.CANCELLED);
         appointment.setUpdatedAt(Instant.now());
         Appointment saved = appointmentRepository.save(appointment);
         notificationService.notifyStatusChanged(saved);
         return toPublicDto(toDto(saved));
+    }
+
+    @Transactional
+    public PublicAppointmentDto reschedulePublicAppointment(String referenceCode, RescheduleAppointmentRequest req) {
+        Appointment appointment = appointmentRepository.findByReferenceCodeWithDetails(referenceCode.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
+
+        verifyCustomerContact(appointment, req.contact());
+
+        if (appointment.getStatus() != AppointmentStatus.PENDING &&
+                appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only pending or confirmed appointments can be rescheduled."
+            );
+        }
+
+        LocalDateTime currentSlotStart = LocalDateTime.of(appointment.getAppointmentDate(), appointment.getStartTime());
+        if (!currentSlotStart.isAfter(LocalDateTime.now(clock).plusHours(2))) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Online rescheduling is only available at least 2 hours before the current appointment."
+            );
+        }
+
+        SalonService service = appointment.getService();
+        LocalDate newDate = req.appointmentDate();
+        LocalTime newStart = req.startTime();
+        LocalTime newEnd = newStart.plusMinutes(service.getDurationMinutes());
+
+        validateBookableWindow(newDate, newStart, newEnd);
+
+        List<StaffMember> candidateStaff = resolveCandidateStaff(req.staffId(), service.getId());
+        List<Appointment> existing = appointmentRepository.findByDateAndStatusIn(newDate, BLOCKING_STATUSES)
+                .stream()
+                .filter(a -> !Objects.equals(a.getId(), appointment.getId()))
+                .toList();
+
+        List<StaffMember> available = candidateStaff.stream()
+                .filter(member -> isStaffFree(newStart, newEnd, member, existing))
+                .toList();
+
+        if (available.isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "The selected new time slot is not available.");
+        }
+
+        for (StaffMember candidate : available) {
+            appointment.setStaff(candidate);
+            appointment.setAppointmentDate(newDate);
+            appointment.setStartTime(newStart);
+            appointment.setEndTime(newEnd);
+            appointment.setStatus(AppointmentStatus.PENDING);
+            appointment.setUpdatedAt(Instant.now());
+            try {
+                Appointment saved = appointmentRepository.saveAndFlush(appointment);
+                notificationService.notifyStatusChanged(saved);
+                return toPublicDto(toDto(saved));
+            } catch (DataIntegrityViolationException ignored) {
+                // try next available specialist
+            }
+        }
+
+        throw new ApiException(HttpStatus.CONFLICT, "The selected new time slot is not available.");
+    }
+
+    private void verifyCustomerContact(Appointment appointment, String contact) {
+        String normalizedContact = contact == null ? "" : contact.trim();
+        String customerEmail = appointment.getCustomer().getEmail();
+        String customerPhoneDigits = appointment.getCustomer().getPhone().replaceAll("[^0-9]", "");
+        String inputPhoneDigits = normalizedContact.replaceAll("[^0-9]", "");
+
+        boolean emailMatches = normalizedContact.equalsIgnoreCase(customerEmail);
+        boolean phoneMatches = !inputPhoneDigits.isEmpty() && inputPhoneDigits.equals(customerPhoneDigits);
+        if (!emailMatches && !phoneMatches) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "The email or phone number does not match this appointment."
+            );
+        }
+    }
+
+    private void validateBookableWindow(LocalDate date, LocalTime start, LocalTime end) {
+        LocalDate today = LocalDate.now(clock);
+        LocalTime nowTime = LocalTime.now(clock);
+        if (date.isBefore(today) || (date.equals(today) && !start.isAfter(nowTime))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Appointment date and time must be in the future.");
+        }
+
+        SalonSettings settings = settingsService.getEntity();
+        if (settingsService.parseHolidays(settings).contains(date.toString())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected holiday.");
+        }
+
+        OpeningHourDto dayHours = settingsService.parseOpeningHours(settings).get(date.getDayOfWeek().name());
+        if (dayHours == null || dayHours.closed()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The salon is closed on the selected day.");
+        }
+
+        LocalTime openTime = LocalTime.parse(dayHours.open());
+        LocalTime closeTime = LocalTime.parse(dayHours.close());
+        if (start.isBefore(openTime) || end.isAfter(closeTime)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Selected time is outside salon operating hours.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -324,30 +469,40 @@ public class BookingService {
         );
     }
 
-    private List<StaffMember> resolveCandidateStaff(Long staffId) {
+    private List<StaffMember> resolveCandidateStaff(Long staffId, Long serviceId) {
+        List<StaffMember> qualified = staffRepository.findActiveByServiceId(serviceId);
+        // Fallback if a newly created service has no explicit staff_services mapping yet
+        if (qualified.isEmpty()) {
+            qualified = staffRepository.findByActiveTrueOrderByIdAsc();
+        }
         if (staffId != null) {
             StaffMember member = staffRepository.findById(staffId)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Selected specialist was not found."));
             if (!member.isActive()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Selected specialist is currently unavailable.");
             }
+            boolean canPerform = qualified.stream().anyMatch(q -> Objects.equals(q.getId(), member.getId()));
+            if (!canPerform) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Selected specialist does not perform this service.");
+            }
             return List.of(member);
         }
-        return staffRepository.findByActiveTrueOrderByIdAsc();
+        return qualified;
+    }
+
+    private boolean isStaffFree(
+            LocalTime start, LocalTime end, StaffMember member, List<Appointment> existing) {
+        return existing.stream().noneMatch(a ->
+                (a.getStaff() == null || Objects.equals(a.getStaff().getId(), member.getId())) &&
+                start.isBefore(a.getEndTime()) && end.isAfter(a.getStartTime())
+        );
     }
 
     private Optional<StaffMember> findFirstAvailableStaff(
             LocalTime start, LocalTime end, List<StaffMember> candidates, List<Appointment> existing) {
-        for (StaffMember member : candidates) {
-            boolean busy = existing.stream().anyMatch(a ->
-                    (a.getStaff() == null || Objects.equals(a.getStaff().getId(), member.getId())) &&
-                    start.isBefore(a.getEndTime()) && end.isAfter(a.getStartTime())
-            );
-            if (!busy) {
-                return Optional.of(member);
-            }
-        }
-        return Optional.empty();
+        return candidates.stream()
+                .filter(member -> isStaffFree(start, end, member, existing))
+                .findFirst();
     }
 
     private String generateReferenceCode() {
@@ -363,6 +518,7 @@ public class BookingService {
     public PublicAppointmentDto toPublicDto(AppointmentDto a) {
         return new PublicAppointmentDto(
                 a.referenceCode(),
+                a.serviceId(),
                 a.serviceName(),
                 a.categoryName(),
                 a.staffName(),

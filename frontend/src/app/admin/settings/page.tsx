@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { adminApi } from "@/lib/api";
+import { adminApi, authApi } from "@/lib/api";
 import type { SalonSettings } from "@/lib/types";
 import { AdminShell } from "@/components/AdminShell";
 
@@ -21,6 +21,9 @@ export default function AdminSettingsPage() {
   const [holidaysInput, setHolidaysInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     adminApi
@@ -49,6 +52,21 @@ export default function AdminSettingsPage() {
       toast.error(err instanceof Error ? err.message : "Unable to save settings.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setChangingPassword(true);
+    try {
+      await authApi.changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      toast.success("Admin password updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to update password.");
+    } finally {
+      setChangingPassword(false);
     }
   }
 
@@ -128,16 +146,30 @@ export default function AdminSettingsPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-charcoal">Address</label>
-              <input
-                type="text"
-                required
-                value={settings.address}
-                onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-charcoal">Address</label>
+                <input
+                  type="text"
+                  required
+                  value={settings.address}
+                  onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                  className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-charcoal">Currency</label>
+                <select
+                  value={settings.currencyCode || "USD"}
+                  onChange={(e) => setSettings({ ...settings, currencyCode: e.target.value })}
+                  className="mt-1 w-full max-w-xs rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="USD">USD ($) — US Dollar</option>
+                  <option value="INR">INR (₹) — Indian Rupee</option>
+                  <option value="EUR">EUR (€) — Euro</option>
+                  <option value="GBP">GBP (£) — British Pound</option>
+                </select>
+              </div>
 
             <div>
               <h2 className="text-sm font-semibold text-charcoal">Operating Hours</h2>
@@ -235,6 +267,56 @@ export default function AdminSettingsPage() {
             </div>
           </form>
         )}
+
+        <form
+          onSubmit={handleChangePassword}
+          className="space-y-4 rounded-lg border border-stone-200 bg-white p-6"
+        >
+          <div>
+            <h2 className="font-serif text-lg font-semibold text-charcoal">
+              Admin Security
+            </h2>
+            <p className="text-xs text-warmgrey">
+              Update your admin account password (minimum 8 characters).
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-charcoal">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-charcoal">
+                New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={changingPassword}
+              className="rounded-md border border-stone-300 bg-white px-5 py-2 text-sm font-medium text-charcoal hover:bg-stone-100 disabled:opacity-60"
+            >
+              {changingPassword ? "Updating..." : "Update Password"}
+            </button>
+          </div>
+        </form>
       </div>
     </AdminShell>
   );

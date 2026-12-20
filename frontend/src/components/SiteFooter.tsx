@@ -12,6 +12,7 @@ const FALLBACK_SETTINGS: SalonSettings = {
   instagramUrl: "https://instagram.com",
   facebookUrl: "https://facebook.com",
   slotIntervalMinutes: 30,
+  currencyCode: "USD",
   openingHours: {
     MONDAY: { open: "09:00", close: "19:00", closed: false },
     TUESDAY: { open: "09:00", close: "19:00", closed: false },

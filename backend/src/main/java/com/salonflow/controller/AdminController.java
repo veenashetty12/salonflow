@@ -6,6 +6,7 @@ import com.salonflow.service.BookingService;
 import com.salonflow.service.CustomerService;
 import com.salonflow.service.SalonCatalogService;
 import com.salonflow.service.SalonSettingsService;
+import com.salonflow.service.StaffService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -22,16 +23,19 @@ public class AdminController {
     private final SalonCatalogService catalogService;
     private final CustomerService customerService;
     private final SalonSettingsService settingsService;
+    private final StaffService staffService;
 
     public AdminController(
             BookingService bookingService,
             SalonCatalogService catalogService,
             CustomerService customerService,
-            SalonSettingsService settingsService) {
+            SalonSettingsService settingsService,
+            StaffService staffService) {
         this.bookingService = bookingService;
         this.catalogService = catalogService;
         this.customerService = customerService;
         this.settingsService = settingsService;
+        this.staffService = staffService;
     }
 
     @GetMapping("/overview")
@@ -44,8 +48,16 @@ public class AdminController {
             @RequestParam(required = false) AppointmentStatus status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
-            @RequestParam(required = false) String q) {
-        return bookingService.searchAppointments(status, fromDate, toDate, q);
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        List<AppointmentDto> all = bookingService.searchAppointments(status, fromDate, toDate, q);
+        if (page != null && size != null && page >= 0 && size > 0) {
+            int start = Math.min(page * size, all.size());
+            int end = Math.min(start + size, all.size());
+            return all.subList(start, end);
+        }
+        return all;
     }
 
     @PatchMapping("/appointments/{id}/status")
@@ -91,6 +103,29 @@ public class AdminController {
     @GetMapping("/customers/{id}")
     public CustomerDetailDto getCustomerDetail(@PathVariable Long id) {
         return customerService.getCustomerDetail(id);
+    }
+
+    @GetMapping("/staff")
+    public List<StaffMemberDto> getAllStaff() {
+        return staffService.getAllStaff();
+    }
+
+    @PostMapping("/staff")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StaffMemberDto createStaff(@Valid @RequestBody SaveStaffRequest req) {
+        return staffService.createStaff(req);
+    }
+
+    @PutMapping("/staff/{id}")
+    public StaffMemberDto updateStaff(
+            @PathVariable Long id,
+            @Valid @RequestBody SaveStaffRequest req) {
+        return staffService.updateStaff(id, req);
+    }
+
+    @PatchMapping("/staff/{id}/toggle")
+    public StaffMemberDto toggleStaff(@PathVariable Long id) {
+        return staffService.toggleActive(id);
     }
 
     @GetMapping("/settings")

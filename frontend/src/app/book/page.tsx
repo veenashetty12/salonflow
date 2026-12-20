@@ -65,12 +65,10 @@ function BookingFlowContent() {
   useEffect(() => {
     Promise.all([
       publicApi.getServices(),
-      publicApi.getStaff().catch(() => []),
       publicApi.getSettings().catch(() => null),
     ])
-      .then(([svcs, staffList, s]) => {
+      .then(([svcs, s]) => {
         setServices(svcs);
-        setStaff(staffList);
         setSettings(s);
         if (preselectedId && svcs.some((item) => item.id === preselectedId)) {
           setSelectedServiceId(preselectedId);
@@ -82,6 +80,15 @@ function BookingFlowContent() {
       })
       .finally(() => setLoadingCatalog(false));
   }, [preselectedId]);
+
+  useEffect(() => {
+    if (!selectedServiceId) return;
+    setSelectedStaffId(null);
+    publicApi
+      .getStaff(selectedServiceId)
+      .then(setStaff)
+      .catch(() => setStaff([]));
+  }, [selectedServiceId]);
 
   const selectedService = useMemo(
     () => services.find((s) => s.id === selectedServiceId) ?? null,

@@ -111,9 +111,18 @@ class BookingServiceTest {
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.CONFLICT);
 
-        // Overlapping booking for a DIFFERENT staff member succeeds
-        CreateAppointmentRequest otherStaffBooking = new CreateAppointmentRequest(
+        // Booking a hair service (1L) with a facial specialist (2L) is rejected
+        CreateAppointmentRequest unqualifiedStaff = new CreateAppointmentRequest(
                 1L, 2L, monday, LocalTime.of(10, 0),
+                "Maya Guest", "maya@example.com", "+15553334444", null, UUID.randomUUID().toString()
+        );
+        assertThatThrownBy(() -> bookingService.createAppointment(unqualifiedStaff))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("does not perform this service");
+
+        // Overlapping booking for a DIFFERENT qualified specialist on a facial service (6L) succeeds
+        CreateAppointmentRequest otherStaffBooking = new CreateAppointmentRequest(
+                6L, 2L, monday, LocalTime.of(10, 0),
                 "Maya Guest", "maya@example.com", "+15553334444", null, UUID.randomUUID().toString()
         );
         AppointmentDto second = bookingService.createAppointment(otherStaffBooking);

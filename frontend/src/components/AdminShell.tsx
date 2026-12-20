@@ -10,6 +10,7 @@ import {
   Menu,
   Scissors,
   Settings,
+  UserCheck,
   Users,
   X,
   Loader2,
@@ -21,6 +22,7 @@ const ADMIN_NAV = [
   { href: "/admin", label: "Overview", Icon: LayoutDashboard },
   { href: "/admin/appointments", label: "Appointments", Icon: CalendarCheck },
   { href: "/admin/services", label: "Services", Icon: Scissors },
+  { href: "/admin/staff", label: "Staff", Icon: UserCheck },
   { href: "/admin/customers", label: "Customers", Icon: Users },
   { href: "/admin/settings", label: "Settings", Icon: Settings },
 ];
