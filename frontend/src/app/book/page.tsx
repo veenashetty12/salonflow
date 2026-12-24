@@ -1,21 +1,26 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Calendar, Check, Clock, AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, formatCurrency, formatTime12h, publicApi } from "@/lib/api";
 import type { AvailabilityResponse, SalonService, SalonSettings, StaffMember } from "@/lib/types";
 import { PublicShell } from "@/components/PublicShell";
+import { BookingCalendar } from "@/components/BookingCalendar";
 
 const STEPS = [
   "Select Service",
+  "Select Specialist",
   "Select Date",
   "Select Time",
-  "Your Details",
-  "Review & Confirm",
+  "Details & Review",
 ];
+
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80";
 
 function todayIso(): string {
   const now = new Date();
@@ -63,10 +68,7 @@ function BookingFlowContent() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      publicApi.getServices(),
-      publicApi.getSettings().catch(() => null),
-    ])
+    Promise.all([publicApi.getServices(), publicApi.getSettings().catch(() => null)])
       .then(([svcs, s]) => {
         setServices(svcs);
         setSettings(s);
@@ -116,6 +118,8 @@ function BookingFlowContent() {
       .finally(() => setLoadingSlots(false));
   }, [selectedServiceId, selectedStaffId, selectedDate]);
 
+  const currencyCode = settings?.currencyCode || "USD";
+
   function validateCustomerStep(): boolean {
     const errors: Record<string, string> = {};
     if (!fullName.trim()) errors.fullName = "Please enter your full name.";
@@ -129,8 +133,11 @@ function BookingFlowContent() {
     return Object.keys(errors).length === 0;
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     if (!selectedService || !selectedDate || !selectedTime || submitting) return;
+    if (!validateCustomerStep()) return;
+
     setSubmitting(true);
     setSubmitError(null);
 
@@ -146,7 +153,7 @@ function BookingFlowContent() {
         notes: notes.trim() || undefined,
         idempotencyKey,
       });
-      toast.success("Appointment request submitted!");
+      toast.success("Appointment request submitted.");
       router.push(`/booking/${encodeURIComponent(created.referenceCode)}`);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -161,102 +168,94 @@ function BookingFlowContent() {
     }
   }
 
-  const holidayNote =
-    settings?.holidays?.includes(selectedDate)
-      ? "This date is marked as a salon holiday."
-      : null;
-
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
-      <div className="text-center">
-        <span className="text-xs font-medium uppercase tracking-[0.2em] text-sage">
-          Reservations
-        </span>
-        <h1 className="mt-2 font-serif text-3xl font-semibold text-charcoal sm:text-4xl">
-          Book an Appointment
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
+      <div className="border-b border-sand pb-8">
+        <span className="editorial-label">Reservations</span>
+        <h1 className="display-section mt-2 font-serif text-espresso">
+          Reserve Your Moment
         </h1>
-        <p className="mt-2 text-sm text-warmgrey sm:text-base">
-          Choose your treatment, preferred specialist, and available time slot in five simple steps.
+        <p className="mt-2 max-w-xl text-sm text-warmgrey sm:text-base">
+          Select your ritual, preferred artist, and real-time available time slot.
         </p>
+
+        {/* Progress Bar & Stepper */}
+        <nav aria-label="Booking progress" className="mt-8">
+          <div className="mb-4 h-0.5 w-full bg-sand">
+            <motion.div
+              className="h-full bg-burgundy"
+              initial={false}
+              animate={{ width: `${(step / STEPS.length) * 100}%` }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+            />
+          </div>
+          <ol className="grid grid-cols-5 gap-2">
+            {STEPS.map((label, idx) => {
+              const num = idx + 1;
+              const current = step === num;
+              const completed = step > num;
+              return (
+                <li key={label} className="flex items-center gap-2">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center border text-xs transition-colors ${
+                      completed
+                        ? "border-burgundy bg-burgundy text-surface"
+                        : current
+                          ? "border-espresso bg-espresso text-surface"
+                          : "border-sand bg-surface text-warmgrey"
+                    }`}
+                  >
+                    {completed ? <Check className="h-3.5 w-3.5" /> : num}
+                  </span>
+                  <span
+                    className={`hidden text-[11px] uppercase tracking-[0.12em] sm:block ${
+                      current ? "font-medium text-espresso" : "text-warmgrey"
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
       </div>
 
-      {/* Stepper with animated progress bar */}
-      <nav aria-label="Booking progress" className="mt-8">
-        <div className="mb-3 h-1 w-full overflow-hidden rounded-full bg-sand/70">
-          <motion.div
-            className="h-full bg-rose"
-            initial={false}
-            animate={{ width: `${(step / STEPS.length) * 100}%` }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-          />
-        </div>
-        <ol className="grid grid-cols-5 gap-2">
-          {STEPS.map((label, idx) => {
-            const num = idx + 1;
-            const current = step === num;
-            const completed = step > num;
-            return (
-              <li key={label} className="flex flex-col items-center text-center">
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-medium transition-colors ${
-                    completed
-                      ? "border-sage bg-sage text-white"
-                      : current
-                        ? "border-rose bg-rose text-white"
-                        : "border-sand bg-white text-warmgrey"
-                  }`}
-                >
-                  {completed ? <Check className="h-4 w-4" /> : num}
-                </div>
-                <span
-                  className={`mt-1.5 hidden text-xs sm:block ${
-                    current ? "font-medium text-charcoal" : "text-warmgrey"
-                  }`}
-                >
-                  {label}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-
-      {/* Main Card */}
-      <div className="mt-8 overflow-hidden rounded-lg border border-sand bg-white p-6 shadow-subtle sm:p-8">
+      {/* Main Split Container: Interactive Flow + Sticky Reservation Dossier */}
+      <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start">
+        <div className="border border-sand bg-surface p-6 sm:p-10 lg:col-span-8">
         {loadingCatalog ? (
-          <div className="flex items-center justify-center py-16 text-sm text-warmgrey">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-rose" />
-            Loading salon services...
+          <div className="flex items-center justify-center py-20 text-sm text-warmgrey">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-burgundy" />
+            Loading salon treatments...
           </div>
         ) : catalogError ? (
-          <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <div className="border border-red-200 bg-red-50 p-5 text-sm text-red-800">
             {catalogError}
           </div>
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
             >
-              {/* Step 1: Select Service */}
+              {/* STEP 1 — SELECT SERVICE */}
               {step === 1 && (
                 <div>
-                  <h2 className="font-serif text-2xl font-medium text-charcoal">
-                    1. Select a Service
-                  </h2>
+                  <h2 className="font-serif text-3xl text-espresso">1. Select a Service</h2>
                   <p className="mt-1 text-sm text-warmgrey">
-                    Only currently available treatments are shown below.
+                    Only active treatments are available for online booking.
                   </p>
 
                   {services.length === 0 ? (
-                    <p className="mt-6 text-sm text-warmgrey">
-                      No active services are available for online booking right now.
+                    <p className="mt-8 text-sm text-warmgrey">
+                      No active services are available right now.
                     </p>
                   ) : (
-                    <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                    <div className="mt-6 grid gap-5 sm:grid-cols-2">
                       {services.map((svc) => {
                         const selected = svc.id === selectedServiceId;
                         return (
@@ -265,29 +264,40 @@ function BookingFlowContent() {
                             type="button"
                             onClick={() => setSelectedServiceId(svc.id)}
                             aria-pressed={selected}
-                            className={`flex flex-col rounded-lg border p-5 text-left transition-all ${
+                            className={`group flex flex-col overflow-hidden border text-left transition-all ${
                               selected
-                                ? "border-rose bg-rose-light/50 ring-1 ring-rose"
-                                : "border-sand bg-ivory/40 hover:bg-beige/40"
+                                ? "border-burgundy bg-rose-light/30 ring-1 ring-burgundy"
+                                : "border-sand bg-ivory/40 hover:border-espresso"
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-medium uppercase tracking-wider text-sage">
-                                {svc.categoryName}
+                            <div className="relative aspect-[16/9] w-full overflow-hidden bg-beige">
+                              <Image
+                                src={svc.imageUrl || FALLBACK_IMAGE}
+                                alt={svc.name}
+                                fill
+                                sizes="(max-width: 640px) 100vw, 50vw"
+                                className="object-cover"
+                              />
+                            </div>
+                            <div className="flex flex-1 flex-col p-5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="editorial-label text-[10px] text-gold">
+                                  {svc.categoryName}
+                                </span>
+                                <span className="text-xs text-warmgrey">
+                                  {svc.durationMinutes} min
+                                </span>
+                              </div>
+                              <span className="mt-1.5 font-serif text-xl text-espresso">
+                                {svc.name}
                               </span>
-                              <span className="text-xs text-warmgrey">
-                                {svc.durationMinutes} min
+                              <span className="mt-1 line-clamp-2 text-xs text-warmgrey">
+                                {svc.description}
+                              </span>
+                              <span className="mt-4 font-serif text-lg text-espresso">
+                                {formatCurrency(svc.price, currencyCode)}
                               </span>
                             </div>
-                            <span className="mt-1.5 font-serif text-lg font-medium text-charcoal">
-                              {svc.name}
-                            </span>
-                            <span className="mt-1 line-clamp-2 text-xs text-warmgrey">
-                              {svc.description}
-                            </span>
-                            <span className="mt-4 font-serif text-base font-semibold text-charcoal">
-                              {formatCurrency(svc.price)}
-                            </span>
                           </button>
                         );
                       })}
@@ -299,165 +309,178 @@ function BookingFlowContent() {
                       type="button"
                       disabled={!selectedServiceId}
                       onClick={() => setStep(2)}
-                      className="rounded-md bg-rose px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-rose-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-2 bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface transition-colors hover:bg-burgundy-hover disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      Continue to Date &amp; Specialist
+                      <span>Select Specialist</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Step 2: Select Specialist & Date */}
+              {/* STEP 2 — SELECT SPECIALIST */}
               {step === 2 && (
                 <div>
-                  <h2 className="font-serif text-2xl font-medium text-charcoal">
-                    2. Select Specialist &amp; Date
-                  </h2>
+                  <h2 className="font-serif text-3xl text-espresso">2. Select Your Artist</h2>
                   <p className="mt-1 text-sm text-warmgrey">
-                    Selected treatment:{" "}
-                    <strong className="font-medium text-charcoal">
-                      {selectedService?.name}
-                    </strong>{" "}
+                    Treatment: <strong className="font-medium text-espresso">{selectedService?.name}</strong>{" "}
                     ({selectedService?.durationMinutes} min ·{" "}
-                    {selectedService ? formatCurrency(selectedService.price) : ""})
+                    {selectedService ? formatCurrency(selectedService.price, currencyCode) : ""})
                   </p>
 
-                  {staff.length > 0 && (
-                    <div className="mt-6">
-                      <span className="block text-sm font-medium text-charcoal">
-                        Preferred Specialist
-                      </span>
-                      <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStaffId(null)}
+                      aria-pressed={selectedStaffId === null}
+                      className={`flex items-center gap-4 border p-5 text-left transition-colors ${
+                        selectedStaffId === null
+                          ? "border-burgundy bg-rose-light/30 ring-1 ring-burgundy"
+                          : "border-sand bg-ivory/40 hover:border-espresso"
+                      }`}
+                    >
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-sand bg-surface text-burgundy">
+                        <Sparkles className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-serif text-lg text-espresso">Any Available Specialist</p>
+                        <p className="text-xs text-warmgrey">
+                          Automatically pairs you with the first qualified artist available
+                        </p>
+                      </div>
+                    </button>
+
+                    {staff.map((member) => {
+                      const active = selectedStaffId === member.id;
+                      return (
                         <button
+                          key={member.id}
                           type="button"
-                          onClick={() => setSelectedStaffId(null)}
-                          aria-pressed={selectedStaffId === null}
-                          className={`flex items-center gap-3 rounded-lg border p-3.5 text-left transition-colors ${
-                            selectedStaffId === null
-                              ? "border-rose bg-rose-light/50 ring-1 ring-rose"
-                              : "border-sand bg-ivory/40 hover:bg-beige/40"
+                          onClick={() => setSelectedStaffId(member.id)}
+                          aria-pressed={active}
+                          className={`flex items-center gap-4 border p-5 text-left transition-colors ${
+                            active
+                              ? "border-burgundy bg-rose-light/30 ring-1 ring-burgundy"
+                              : "border-sand bg-ivory/40 hover:border-espresso"
                           }`}
                         >
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-beige text-rose">
-                            <Sparkles className="h-4 w-4" />
+                          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden border border-sand bg-beige font-serif text-lg text-espresso">
+                            {member.avatarUrl ? (
+                              <Image
+                                src={member.avatarUrl}
+                                alt={member.fullName}
+                                fill
+                                sizes="48px"
+                                className="object-cover"
+                              />
+                            ) : (
+                              member.fullName.charAt(0)
+                            )}
                           </div>
-                          <div>
-                            <p className="text-sm font-medium text-charcoal">Any Available Specialist</p>
-                            <p className="text-xs text-warmgrey">Fastest availability</p>
+                          <div className="min-w-0">
+                            <p className="truncate font-serif text-lg text-espresso">
+                              {member.fullName}
+                            </p>
+                            <p className="truncate text-xs text-warmgrey">{member.specialty}</p>
                           </div>
                         </button>
-
-                        {staff.map((member) => {
-                          const active = selectedStaffId === member.id;
-                          return (
-                            <button
-                              key={member.id}
-                              type="button"
-                              onClick={() => setSelectedStaffId(member.id)}
-                              aria-pressed={active}
-                              className={`flex items-center gap-3 rounded-lg border p-3.5 text-left transition-colors ${
-                                active
-                                  ? "border-rose bg-rose-light/50 ring-1 ring-rose"
-                                  : "border-sand bg-ivory/40 hover:bg-beige/40"
-                              }`}
-                            >
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-light text-sm font-semibold text-rose">
-                                {member.fullName.charAt(0)}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-charcoal">
-                                  {member.fullName}
-                                </p>
-                                <p className="truncate text-xs text-warmgrey">{member.specialty}</p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-6 max-w-xs">
-                    <label
-                      htmlFor="booking-date"
-                      className="block text-sm font-medium text-charcoal"
-                    >
-                      Appointment Date
-                    </label>
-                    <div className="relative mt-2">
-                      <Calendar
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-warmgrey"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="booking-date"
-                        type="date"
-                        min={todayIso()}
-                        value={selectedDate}
-                        onChange={(e) => setSelectedDate(e.target.value)}
-                        className="w-full rounded-md border border-sand bg-white py-2.5 pl-10 pr-3 text-sm text-charcoal"
-                      />
-                    </div>
-                    {holidayNote && (
-                      <p className="mt-2 text-xs text-amber-700">{holidayNote}</p>
-                    )}
+                      );
+                    })}
                   </div>
 
                   <div className="mt-8 flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="rounded-md border border-sand bg-white px-5 py-2.5 text-sm font-medium text-charcoal hover:bg-beige"
+                      className="inline-flex items-center gap-2 border border-sand px-5 py-3 text-xs font-medium uppercase tracking-[0.16em] text-espresso hover:border-espresso"
                     >
-                      Back
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>Back</span>
                     </button>
                     <button
                       type="button"
-                      disabled={!selectedDate}
                       onClick={() => setStep(3)}
-                      className="rounded-md bg-rose px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-rose-hover disabled:opacity-50"
+                      className="inline-flex items-center gap-2 bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface hover:bg-burgundy-hover"
                     >
-                      View Available Times
+                      <span>Select Date</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Step 3: Select Time */}
+              {/* STEP 3 — SELECT DATE */}
               {step === 3 && (
                 <div>
-                  <h2 className="font-serif text-2xl font-medium text-charcoal">
-                    3. Select a Time Slot
-                  </h2>
+                  <h2 className="font-serif text-3xl text-espresso">3. Select a Date</h2>
                   <p className="mt-1 text-sm text-warmgrey">
-                    Availability for{" "}
-                    <strong className="font-medium text-charcoal">{selectedDate}</strong>{" "}
-                    with{" "}
-                    <strong className="font-medium text-charcoal">
+                    Artist:{" "}
+                    <strong className="font-medium text-espresso">
                       {selectedStaff ? selectedStaff.fullName : "Any Available Specialist"}
                     </strong>
+                  </p>
+
+                  <div className="mt-6 max-w-md">
+                    <BookingCalendar
+                      value={selectedDate}
+                      onChange={setSelectedDate}
+                      settings={settings}
+                    />
+                  </div>
+
+                  <div className="mt-8 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="inline-flex items-center gap-2 border border-sand px-5 py-3 text-xs font-medium uppercase tracking-[0.16em] text-espresso hover:border-espresso"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>Back</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedDate}
+                      onClick={() => setStep(4)}
+                      className="inline-flex items-center gap-2 bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface hover:bg-burgundy-hover disabled:opacity-45"
+                    >
+                      <span>View Available Times</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4 — SELECT TIME */}
+              {step === 4 && (
+                <div>
+                  <h2 className="font-serif text-3xl text-espresso">4. Select a Time Slot</h2>
+                  <p className="mt-1 text-sm text-warmgrey">
+                    Live availability for{" "}
+                    <strong className="font-medium text-espresso">{selectedDate}</strong>
                   </p>
 
                   <div className="mt-6">
                     {loadingSlots ? (
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                         {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                          <div key={i} className="h-11 animate-pulse rounded-md bg-beige/60" />
+                          <div key={i} className="h-12 animate-pulse bg-beige" />
                         ))}
                       </div>
                     ) : slotsError ? (
-                      <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                      <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                         {slotsError}
                       </div>
                     ) : availability?.closed ? (
-                      <div className="rounded-md border border-sand bg-beige/50 p-5 text-sm text-charcoal">
-                        <p className="font-medium">No appointments available on this date.</p>
+                      <div className="border border-sand bg-ivory p-6 text-sm">
+                        <p className="font-medium text-espresso">
+                          No appointments available on this date.
+                        </p>
                         <p className="mt-1 text-warmgrey">
                           {availability.closedReason || "Please choose another date."}
                         </p>
                       </div>
                     ) : !availability || availability.availableSlots.length === 0 ? (
-                      <div className="rounded-md border border-sand bg-beige/50 p-5 text-sm text-charcoal">
+                      <div className="border border-sand bg-ivory p-6 text-sm text-espresso">
                         All slots for this date are currently booked. Please select another date or specialist.
                       </div>
                     ) : (
@@ -470,10 +493,10 @@ function BookingFlowContent() {
                               type="button"
                               onClick={() => setSelectedTime(slot.startTime)}
                               aria-pressed={active}
-                              className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-3 text-sm font-medium transition-all active:scale-[0.98] ${
+                              className={`flex items-center justify-center gap-2 border px-3 py-3.5 text-sm font-medium transition-colors ${
                                 active
-                                  ? "border-rose bg-rose text-white shadow-subtle"
-                                  : "border-sand bg-white text-charcoal hover:border-rose/50 hover:bg-beige/50"
+                                  ? "border-burgundy bg-burgundy text-surface"
+                                  : "border-sand bg-ivory/60 text-espresso hover:border-burgundy"
                               }`}
                             >
                               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -488,179 +511,145 @@ function BookingFlowContent() {
                   <div className="mt-8 flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => setStep(2)}
-                      className="rounded-md border border-sand bg-white px-5 py-2.5 text-sm font-medium text-charcoal hover:bg-beige"
+                      onClick={() => setStep(3)}
+                      className="inline-flex items-center gap-2 border border-sand px-5 py-3 text-xs font-medium uppercase tracking-[0.16em] text-espresso hover:border-espresso"
                     >
-                      Back
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>Back</span>
                     </button>
                     <button
                       type="button"
                       disabled={!selectedTime}
-                      onClick={() => setStep(4)}
-                      className="rounded-md bg-rose px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-rose-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => setStep(5)}
+                      className="inline-flex items-center gap-2 bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface hover:bg-burgundy-hover disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      Continue to Details
+                      <span>Details &amp; Review</span>
+                      <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Step 4: Customer Information */}
-              {step === 4 && (
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-charcoal">
-                    4. Your Contact Details
-                  </h2>
-                  <p className="mt-1 text-sm text-warmgrey">
-                    We will use these details to confirm your appointment request.
-                  </p>
-
-                  <div className="mt-6 space-y-4">
-                    <div>
-                      <label htmlFor="full-name" className="block text-sm font-medium text-charcoal">
-                        Full Name <span className="text-rose">*</span>
-                      </label>
-                      <input
-                        id="full-name"
-                        type="text"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder="e.g. Sophia Laurent"
-                        className="mt-1.5 w-full rounded-md border border-sand bg-white px-3.5 py-2.5 text-sm text-charcoal"
-                      />
-                      {fieldErrors.fullName && (
-                        <p className="mt-1 text-xs text-red-600">{fieldErrors.fullName}</p>
-                      )}
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="email" className="block text-sm font-medium text-charcoal">
-                          Email Address <span className="text-rose">*</span>
-                        </label>
-                        <input
-                          id="email"
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className="mt-1.5 w-full rounded-md border border-sand bg-white px-3.5 py-2.5 text-sm text-charcoal"
-                        />
-                        {fieldErrors.email && (
-                          <p className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label htmlFor="phone" className="block text-sm font-medium text-charcoal">
-                          Phone Number <span className="text-rose">*</span>
-                        </label>
-                        <input
-                          id="phone"
-                          type="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+1 (555) 234-5678"
-                          className="mt-1.5 w-full rounded-md border border-sand bg-white px-3.5 py-2.5 text-sm text-charcoal"
-                        />
-                        {fieldErrors.phone && (
-                          <p className="mt-1 text-xs text-red-600">{fieldErrors.phone}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label htmlFor="notes" className="block text-sm font-medium text-charcoal">
-                        Notes or Preferences (Optional)
-                      </label>
-                      <textarea
-                        id="notes"
-                        rows={3}
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Allergies, styling preferences, or anything we should prepare..."
-                        className="mt-1.5 w-full rounded-md border border-sand bg-white px-3.5 py-2.5 text-sm text-charcoal"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-8 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setStep(3)}
-                      className="rounded-md border border-sand bg-white px-5 py-2.5 text-sm font-medium text-charcoal hover:bg-beige"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (validateCustomerStep()) setStep(5);
-                      }}
-                      className="rounded-md bg-rose px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-rose-hover"
-                    >
-                      Review Request
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 5: Review & Submit */}
+              {/* STEP 5 — CUSTOMER DETAILS & REVIEW */}
               {step === 5 && selectedService && (
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-charcoal">
-                    5. Review &amp; Submit
+                <form onSubmit={handleSubmit}>
+                  <h2 className="font-serif text-3xl text-espresso">
+                    5. Guest Details &amp; Confirmation
                   </h2>
                   <p className="mt-1 text-sm text-warmgrey">
-                    Please review your appointment details before submitting your request.
+                    Enter your contact information and review your reservation summary.
                   </p>
 
-                  <dl className="mt-6 divide-y divide-sand rounded-lg border border-sand bg-ivory/60 px-5">
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Service</dt>
-                      <dd className="font-medium text-charcoal">{selectedService.name}</dd>
-                    </div>
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Specialist</dt>
-                      <dd className="font-medium text-charcoal">
-                        {selectedStaff ? selectedStaff.fullName : "Any Available Specialist"}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Date</dt>
-                      <dd className="font-medium text-charcoal">{selectedDate}</dd>
-                    </div>
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Time</dt>
-                      <dd className="font-medium text-charcoal">
-                        {formatTime12h(selectedTime)} ({selectedService.durationMinutes} min)
-                      </dd>
-                    </div>
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Starting Price</dt>
-                      <dd className="font-serif text-base font-semibold text-charcoal">
-                        {formatCurrency(selectedService.price)}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between py-3.5 text-sm">
-                      <dt className="text-warmgrey">Guest</dt>
-                      <dd className="text-right font-medium text-charcoal">
-                        {fullName}
-                        <span className="block text-xs font-normal text-warmgrey">
-                          {email} · {phone}
-                        </span>
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="mt-6 grid gap-8 lg:grid-cols-12">
+                    <div className="space-y-4 lg:col-span-7">
+                      <div>
+                        <label htmlFor="full-name" className="block text-xs font-medium uppercase tracking-wider text-espresso">
+                          Full Name <span className="text-burgundy">*</span>
+                        </label>
+                        <input
+                          id="full-name"
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder="e.g. Sophia Laurent"
+                          className="mt-1.5 w-full border border-sand bg-ivory/40 px-3.5 py-2.5 text-sm text-espresso"
+                        />
+                        {fieldErrors.fullName && (
+                          <p className="mt-1 text-xs text-red-700">{fieldErrors.fullName}</p>
+                        )}
+                      </div>
 
-                  <p className="mt-4 text-xs text-warmgrey">
-                    Your request will be marked as <strong>Pending</strong> until a salon coordinator confirms it.
-                  </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="email" className="block text-xs font-medium uppercase tracking-wider text-espresso">
+                            Email Address <span className="text-burgundy">*</span>
+                          </label>
+                          <input
+                            id="email"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className="mt-1.5 w-full border border-sand bg-ivory/40 px-3.5 py-2.5 text-sm text-espresso"
+                          />
+                          {fieldErrors.email && (
+                            <p className="mt-1 text-xs text-red-700">{fieldErrors.email}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="phone" className="block text-xs font-medium uppercase tracking-wider text-espresso">
+                            Phone Number <span className="text-burgundy">*</span>
+                          </label>
+                          <input
+                            id="phone"
+                            type="tel"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="+1 (555) 234-5678"
+                            className="mt-1.5 w-full border border-sand bg-ivory/40 px-3.5 py-2.5 text-sm text-espresso"
+                          />
+                          {fieldErrors.phone && (
+                            <p className="mt-1 text-xs text-red-700">{fieldErrors.phone}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="notes" className="block text-xs font-medium uppercase tracking-wider text-espresso">
+                          Notes or Preferences (Optional)
+                        </label>
+                        <textarea
+                          id="notes"
+                          rows={3}
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          placeholder="Allergies, styling preferences, or notes for your artist..."
+                          className="mt-1.5 w-full border border-sand bg-ivory/40 px-3.5 py-2.5 text-sm text-espresso"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="border border-sand bg-ivory p-6 lg:col-span-5">
+                      <span className="editorial-label text-gold">Reservation Summary</span>
+                      <dl className="mt-4 divide-y divide-sand text-sm">
+                        <div className="flex justify-between py-3">
+                          <dt className="text-warmgrey">Service</dt>
+                          <dd className="text-right font-medium text-espresso">{selectedService.name}</dd>
+                        </div>
+                        <div className="flex justify-between py-3">
+                          <dt className="text-warmgrey">Specialist</dt>
+                          <dd className="text-right font-medium text-espresso">
+                            {selectedStaff ? selectedStaff.fullName : "Any Available"}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between py-3">
+                          <dt className="text-warmgrey">Date</dt>
+                          <dd className="font-medium text-espresso">{selectedDate}</dd>
+                        </div>
+                        <div className="flex justify-between py-3">
+                          <dt className="text-warmgrey">Time</dt>
+                          <dd className="font-medium text-espresso">
+                            {formatTime12h(selectedTime)} ({selectedService.durationMinutes} min)
+                          </dd>
+                        </div>
+                        <div className="flex justify-between py-3">
+                          <dt className="text-warmgrey">Starting Price</dt>
+                          <dd className="font-serif text-lg font-medium text-espresso">
+                            {formatCurrency(selectedService.price, currencyCode)}
+                          </dd>
+                        </div>
+                      </dl>
+                      <p className="mt-4 text-xs leading-relaxed text-warmgrey">
+                        Your request will be marked as <strong>Pending</strong> until our salon coordinator confirms it.
+                      </p>
+                    </div>
+                  </div>
 
                   {submitError && (
                     <div
                       role="alert"
-                      className="mt-4 flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+                      className="mt-6 flex items-start gap-2.5 border border-red-200 bg-red-50 p-4 text-sm text-red-800"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>{submitError}</span>
@@ -672,25 +661,78 @@ function BookingFlowContent() {
                       type="button"
                       disabled={submitting}
                       onClick={() => setStep(4)}
-                      className="rounded-md border border-sand bg-white px-5 py-2.5 text-sm font-medium text-charcoal hover:bg-beige disabled:opacity-50"
+                      className="inline-flex items-center gap-2 border border-sand px-5 py-3 text-xs font-medium uppercase tracking-[0.16em] text-espresso hover:border-espresso disabled:opacity-50"
                     >
-                      Back
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>Back</span>
                     </button>
                     <button
-                      type="button"
+                      type="submit"
                       disabled={submitting}
-                      onClick={handleSubmit}
-                      className="inline-flex items-center gap-2 rounded-md bg-rose px-7 py-3 text-sm font-medium text-white transition-colors hover:bg-rose-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex items-center gap-2 bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface transition-colors hover:bg-burgundy-hover disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {submitting ? "Submitting Request..." : "Submit Appointment Request"}
+                      <span>{submitting ? "Submitting Request..." : "Confirm Appointment Request"}</span>
                     </button>
                   </div>
-                </div>
+                </form>
               )}
             </motion.div>
           </AnimatePresence>
         )}
+        </div>
+
+        {/* Sticky Reservation Dossier Sidebar */}
+        <aside
+          aria-label="Reservation Dossier"
+          className="border border-sand bg-surface p-6 lg:sticky lg:top-28 lg:col-span-4"
+        >
+          <span className="editorial-label text-gold">Reservation Dossier</span>
+          <h2 className="mt-1 font-serif text-2xl text-espresso">Your Selection</h2>
+
+          <dl className="mt-5 divide-y divide-sand text-sm">
+            <div className="flex items-start justify-between gap-4 py-3">
+              <dt className="text-warmgrey">Treatment</dt>
+              <dd className="text-right font-medium text-espresso">
+                {selectedService ? selectedService.name : "Not selected"}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-4 py-3">
+              <dt className="text-warmgrey">Specialist</dt>
+              <dd className="text-right font-medium text-espresso">
+                {selectedService
+                  ? selectedStaff
+                    ? selectedStaff.fullName
+                    : "Any Available"
+                  : "—"}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-4 py-3">
+              <dt className="text-warmgrey">Date</dt>
+              <dd className="text-right font-medium text-espresso">
+                {step >= 3 ? selectedDate : "—"}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-4 py-3">
+              <dt className="text-warmgrey">Time</dt>
+              <dd className="text-right font-medium text-espresso">
+                {selectedTime
+                  ? `${formatTime12h(selectedTime)} (${selectedService?.durationMinutes ?? 0} min)`
+                  : "—"}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-3">
+              <dt className="text-warmgrey">Starting Price</dt>
+              <dd className="font-serif text-xl text-espresso">
+                {selectedService ? formatCurrency(selectedService.price, currencyCode) : "—"}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-4 border-t border-sand pt-4 text-xs leading-relaxed text-warmgrey">
+            Availability is checked in real time. Once submitted, your request is held for studio confirmation.
+          </p>
+        </aside>
       </div>
     </div>
   );
@@ -701,7 +743,7 @@ export default function BookPage() {
     <PublicShell>
       <Suspense
         fallback={
-          <div className="py-20 text-center text-sm text-warmgrey">
+          <div className="py-24 text-center text-sm text-warmgrey">
             Loading booking experience...
           </div>
         }

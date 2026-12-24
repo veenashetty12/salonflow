@@ -54,8 +54,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-warmgrey">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-rose" />
+      <div className="flex min-h-screen items-center justify-center bg-ivory text-sm text-warmgrey">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-burgundy" />
         Verifying admin session...
       </div>
     );
@@ -64,14 +64,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (!admin) return null;
 
   return (
-    <div className="flex min-h-screen bg-stone-50 text-charcoal">
+    <div className="flex min-h-screen bg-ivory/60 text-espresso">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-white lg:flex">
-        <div className="flex h-16 items-center justify-between border-b border-stone-200 px-6">
-          <Link href="/admin" className="font-serif text-xl font-semibold text-charcoal">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-sand bg-surface lg:flex">
+        <div className="flex h-16 items-center justify-between border-b border-sand px-6">
+          <Link href="/admin" className="font-serif text-xl font-medium tracking-wider uppercase text-espresso">
             SalonFlow
           </Link>
-          <span className="rounded bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-warmgrey">
+          <span className="border border-sand bg-ivory px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-warmgrey">
             Admin
           </span>
         </div>
@@ -85,8 +85,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 className={`flex items-center gap-3 rounded-md px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-rose-light text-rose"
-                    : "text-warmgrey hover:bg-stone-100 hover:text-charcoal"
+                    ? "bg-burgundy text-surface"
+                    : "text-warmgrey hover:bg-ivory hover:text-espresso"
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />

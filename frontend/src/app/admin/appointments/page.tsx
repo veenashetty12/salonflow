@@ -104,12 +104,12 @@ export default function AdminAppointmentsPage() {
             </p>
           </div>
 
-          <div className="inline-flex rounded-md border border-stone-200 bg-white p-1">
+          <div className="inline-flex rounded-md border border-sand bg-surface p-1">
             <button
               type="button"
               onClick={() => setViewMode("list")}
               className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${
-                viewMode === "list" ? "bg-rose text-white" : "text-warmgrey hover:text-charcoal"
+                viewMode === "list" ? "bg-burgundy text-surface" : "text-warmgrey hover:text-espresso"
               }`}
             >
               <List className="h-3.5 w-3.5" />
@@ -120,8 +120,8 @@ export default function AdminAppointmentsPage() {
               onClick={() => setViewMode("calendar")}
               className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${
                 viewMode === "calendar"
-                  ? "bg-rose text-white"
-                  : "text-warmgrey hover:text-charcoal"
+                  ? "bg-burgundy text-surface"
+                  : "text-warmgrey hover:text-espresso"
               }`}
             >
               <CalendarDays className="h-3.5 w-3.5" />

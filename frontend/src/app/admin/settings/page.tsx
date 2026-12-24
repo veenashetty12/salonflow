@@ -260,7 +260,7 @@ export default function AdminSettingsPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-md bg-rose px-6 py-2.5 text-sm font-medium text-white hover:bg-rose-hover disabled:opacity-60"
+                className="rounded-md bg-burgundy px-6 py-2.5 text-sm font-medium text-surface hover:bg-burgundy-hover disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save Settings"}
               </button>

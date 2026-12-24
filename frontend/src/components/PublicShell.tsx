@@ -5,23 +5,37 @@ import { publicApi } from "@/lib/api";
 import type { SalonSettings } from "@/lib/types";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
+import { CursorHalo } from "./motion/Luxe";
+import { ScrollProgressBar } from "./motion/EditorialMotion";
 
-export function PublicShell({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<SalonSettings | null>(null);
+export function PublicShell({
+  children,
+  transparentHero = false,
+  initialSettings = null,
+}: {
+  children: React.ReactNode;
+  transparentHero?: boolean;
+  initialSettings?: SalonSettings | null;
+}) {
+  const [settings, setSettings] = useState<SalonSettings | null>(initialSettings);
 
   useEffect(() => {
+    if (initialSettings) {
+      setSettings(initialSettings);
+      return;
+    }
     publicApi
       .getSettings()
       .then(setSettings)
-      .catch(() => {
-        // Fallback settings are handled gracefully in SiteHeader / SiteFooter
-      });
-  }, []);
+      .catch(() => {});
+  }, [initialSettings]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-ivory">
-      <SiteHeader salonName={settings?.salonName} />
-      <main className="flex-1">{children}</main>
+    <div className="flex min-h-screen flex-col bg-ivory text-espresso">
+      <ScrollProgressBar />
+      <CursorHalo />
+      <SiteHeader salonName={settings?.salonName} transparentHero={transparentHero} />
+      <main className={`flex-1 ${transparentHero ? "" : "pt-20"}`}>{children}</main>
       <SiteFooter settings={settings} />
     </div>
   );

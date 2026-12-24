@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, formatTime12h, publicApi } from "@/lib/api";
-import type { AvailabilityResponse, PublicAppointment } from "@/lib/types";
+import type { AvailabilityResponse, PublicAppointment, SalonSettings } from "@/lib/types";
 import { PublicShell } from "@/components/PublicShell";
 import { StatusBadge } from "@/components/StatusBadge";
 
@@ -24,6 +24,7 @@ export default function BookingConfirmationPage() {
   const reference = params?.reference ?? "";
 
   const [appointment, setAppointment] = useState<PublicAppointment | null>(null);
+  const [settings, setSettings] = useState<SalonSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [cancelContact, setCancelContact] = useState("");
@@ -42,10 +43,13 @@ export default function BookingConfirmationPage() {
 
   useEffect(() => {
     if (!reference) return;
-    publicApi
-      .getAppointmentByReference(reference)
-      .then((apt) => {
+    Promise.all([
+      publicApi.getAppointmentByReference(reference),
+      publicApi.getSettings().catch(() => null),
+    ])
+      .then(([apt, s]) => {
         setAppointment(apt);
+        setSettings(s);
         setRescheduleDate(apt.appointmentDate);
       })
       .catch((err) => {
@@ -108,46 +112,42 @@ export default function BookingConfirmationPage() {
 
   const canModify =
     appointment?.status === "PENDING" || appointment?.status === "CONFIRMED";
+  const currencyCode = settings?.currencyCode || "USD";
 
   return (
-    <PublicShell>
-      <section className="mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:py-20">
+    <PublicShell initialSettings={settings}>
+      <section className="mx-auto max-w-2xl px-4 py-14 sm:px-6 lg:py-20">
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-warmgrey">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin text-rose" />
+          <div className="flex items-center justify-center py-20 text-sm text-warmgrey">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-burgundy" />
             Retrieving appointment details...
           </div>
         ) : error || !appointment ? (
-          <div className="rounded-lg border border-sand bg-white p-8 text-center shadow-subtle">
-            <h1 className="font-serif text-2xl font-semibold text-charcoal">
-              Booking Not Found
-            </h1>
+          <div className="border border-sand bg-surface p-10 text-center">
+            <h1 className="font-serif text-3xl text-espresso">Booking Not Found</h1>
             <p className="mt-2 text-sm text-warmgrey">
               {error || "We could not find an appointment with that reference code."}
             </p>
             <Link
               href="/book"
-              className="mt-6 inline-block rounded-md bg-rose px-6 py-3 text-sm font-medium text-white hover:bg-rose-hover"
+              className="mt-6 inline-block bg-burgundy px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-surface hover:bg-burgundy-hover"
             >
               Book an Appointment
             </Link>
           </div>
         ) : (
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-            className="rounded-lg border border-sand bg-white p-6 shadow-subtle sm:p-10"
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            className="border border-sand bg-surface p-6 sm:p-10"
           >
             <div className="text-center">
-              <motion.div
-                initial={{ scale: 0.7, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 0.1, duration: 0.3, type: "spring", stiffness: 220 }}
-                className={`mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full ${
+              <div
+                className={`mx-auto inline-flex h-12 w-12 items-center justify-center border ${
                   appointment.status === "CANCELLED" || appointment.status === "REJECTED"
-                    ? "bg-stone-100 text-warmgrey"
-                    : "bg-sage-light text-sage"
+                    ? "border-sand bg-ivory text-warmgrey"
+                    : "border-sage/30 bg-sage-light text-sage"
                 }`}
               >
                 {appointment.status === "CONFIRMED" ? (
@@ -157,8 +157,8 @@ export default function BookingConfirmationPage() {
                 ) : (
                   <Clock className="h-6 w-6" />
                 )}
-              </motion.div>
-              <h1 className="mt-4 font-serif text-3xl font-semibold text-charcoal">
+              </div>
+              <h1 className="mt-4 font-serif text-3xl text-espresso sm:text-4xl">
                 {appointment.status === "CONFIRMED"
                   ? "Appointment Confirmed"
                   : appointment.status === "CANCELLED"
@@ -176,12 +176,10 @@ export default function BookingConfirmationPage() {
               </p>
             </div>
 
-            <div className="mt-8 flex flex-col items-center justify-between gap-2 rounded-md border border-sand bg-beige/50 px-5 py-4 sm:flex-row">
+            <div className="mt-8 flex flex-col items-center justify-between gap-2 border border-sand bg-ivory px-5 py-4 sm:flex-row">
               <div>
-                <span className="text-xs uppercase tracking-wider text-warmgrey">
-                  Appointment Reference
-                </span>
-                <p className="font-mono text-lg font-semibold text-charcoal">
+                <span className="editorial-label text-[10px]">Appointment Reference</span>
+                <p className="mt-0.5 font-mono text-lg font-medium text-espresso">
                   {appointment.referenceCode}
                 </p>
               </div>
@@ -189,28 +187,28 @@ export default function BookingConfirmationPage() {
             </div>
 
             <dl className="mt-6 divide-y divide-sand text-sm">
-              <div className="flex justify-between py-3">
+              <div className="flex justify-between py-3.5">
                 <dt className="text-warmgrey">Service</dt>
-                <dd className="font-medium text-charcoal">{appointment.serviceName}</dd>
+                <dd className="font-medium text-espresso">{appointment.serviceName}</dd>
               </div>
-              <div className="flex justify-between py-3">
+              <div className="flex justify-between py-3.5">
                 <dt className="text-warmgrey">Specialist</dt>
-                <dd className="font-medium text-charcoal">{appointment.staffName}</dd>
+                <dd className="font-medium text-espresso">{appointment.staffName}</dd>
               </div>
-              <div className="flex justify-between py-3">
+              <div className="flex justify-between py-3.5">
                 <dt className="text-warmgrey">Date</dt>
-                <dd className="font-medium text-charcoal">{appointment.appointmentDate}</dd>
+                <dd className="font-medium text-espresso">{appointment.appointmentDate}</dd>
               </div>
-              <div className="flex justify-between py-3">
+              <div className="flex justify-between py-3.5">
                 <dt className="text-warmgrey">Time</dt>
-                <dd className="font-medium text-charcoal">
+                <dd className="font-medium text-espresso">
                   {formatTime12h(appointment.startTime)} – {formatTime12h(appointment.endTime)}
                 </dd>
               </div>
-              <div className="flex justify-between py-3">
+              <div className="flex justify-between py-3.5">
                 <dt className="text-warmgrey">Starting Price</dt>
-                <dd className="font-serif text-base font-semibold text-charcoal">
-                  {formatCurrency(appointment.price)}
+                <dd className="font-serif text-lg text-espresso">
+                  {formatCurrency(appointment.price, currencyCode)}
                 </dd>
               </div>
             </dl>
@@ -218,11 +216,11 @@ export default function BookingConfirmationPage() {
             {canModify && showCancelPrompt && (
               <form
                 onSubmit={handleCancel}
-                className="mt-6 rounded-md border border-red-200 bg-red-50/60 p-4"
+                className="mt-6 border border-red-200 bg-red-50/70 p-4"
               >
                 <label
                   htmlFor="cancel-contact"
-                  className="block text-xs font-medium text-charcoal"
+                  className="block text-xs font-medium text-espresso"
                 >
                   Enter the email address or phone number used for this booking to confirm cancellation:
                 </label>
@@ -234,19 +232,19 @@ export default function BookingConfirmationPage() {
                     value={cancelContact}
                     onChange={(e) => setCancelContact(e.target.value)}
                     placeholder="you@example.com or phone number"
-                    className="flex-1 rounded-md border border-sand bg-white px-3 py-2 text-sm text-charcoal"
+                    className="flex-1 border border-sand bg-surface px-3 py-2 text-sm text-espresso"
                   />
                   <button
                     type="submit"
                     disabled={cancelling}
-                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    className="bg-red-700 px-4 py-2 text-xs font-medium uppercase tracking-wider text-surface hover:bg-red-800 disabled:opacity-50"
                   >
                     {cancelling ? "Cancelling..." : "Confirm Cancel"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowCancelPrompt(false)}
-                    className="rounded-md border border-sand bg-white px-3 py-2 text-sm text-warmgrey hover:bg-beige"
+                    className="border border-sand bg-surface px-3 py-2 text-xs text-warmgrey hover:text-espresso"
                   >
                     Keep
                   </button>
@@ -257,9 +255,9 @@ export default function BookingConfirmationPage() {
             {canModify && showReschedulePrompt && (
               <form
                 onSubmit={handleReschedule}
-                className="mt-6 space-y-4 rounded-md border border-sand bg-ivory/80 p-4"
+                className="mt-6 space-y-4 border border-sand bg-ivory p-5"
               >
-                <p className="text-xs font-medium text-charcoal">
+                <p className="text-xs font-medium text-espresso">
                   Select a new date and time (your existing slot is updated atomically):
                 </p>
 
@@ -274,7 +272,7 @@ export default function BookingConfirmationPage() {
                         required
                         value={rescheduleDate}
                         onChange={(e) => setRescheduleDate(e.target.value)}
-                        className="w-full rounded-md border border-sand bg-white py-2 pl-8 pr-2 text-sm"
+                        className="w-full border border-sand bg-surface py-2 pl-8 pr-2 text-sm"
                       />
                     </div>
                   </div>
@@ -286,7 +284,7 @@ export default function BookingConfirmationPage() {
                       value={rescheduleContact}
                       onChange={(e) => setRescheduleContact(e.target.value)}
                       placeholder="you@example.com or phone"
-                      className="mt-1 w-full rounded-md border border-sand bg-white px-3 py-2 text-sm"
+                      className="mt-1 w-full border border-sand bg-surface px-3 py-2 text-sm"
                     />
                   </div>
                 </div>
@@ -296,7 +294,7 @@ export default function BookingConfirmationPage() {
                   {loadingSlots ? (
                     <p className="mt-2 text-xs text-warmgrey">Loading slots...</p>
                   ) : rescheduleAvailability?.closed ? (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className="mt-2 text-xs text-amber-800">
                       {rescheduleAvailability.closedReason || "Salon is closed on this date."}
                     </p>
                   ) : !rescheduleAvailability?.availableSlots.length ? (
@@ -308,10 +306,10 @@ export default function BookingConfirmationPage() {
                           key={slot.startTime}
                           type="button"
                           onClick={() => setRescheduleTime(slot.startTime)}
-                          className={`rounded border px-2 py-1.5 text-xs font-medium ${
+                          className={`border px-2 py-2 text-xs font-medium ${
                             rescheduleTime === slot.startTime
-                              ? "border-rose bg-rose text-white"
-                              : "border-sand bg-white text-charcoal hover:bg-beige"
+                              ? "border-burgundy bg-burgundy text-surface"
+                              : "border-sand bg-surface text-espresso hover:border-burgundy"
                           }`}
                         >
                           {slot.label}
@@ -325,14 +323,14 @@ export default function BookingConfirmationPage() {
                   <button
                     type="button"
                     onClick={() => setShowReschedulePrompt(false)}
-                    className="rounded-md border border-sand bg-white px-3 py-2 text-xs font-medium text-warmgrey"
+                    className="border border-sand bg-surface px-3 py-2 text-xs font-medium text-warmgrey"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={rescheduling || !rescheduleTime}
-                    className="rounded-md bg-rose px-4 py-2 text-xs font-medium text-white hover:bg-rose-hover disabled:opacity-50"
+                    className="bg-burgundy px-4 py-2 text-xs font-medium uppercase tracking-wider text-surface hover:bg-burgundy-hover disabled:opacity-50"
                   >
                     {rescheduling ? "Updating..." : "Confirm Reschedule"}
                   </button>
@@ -346,14 +344,14 @@ export default function BookingConfirmationPage() {
                   <button
                     type="button"
                     onClick={() => setShowReschedulePrompt(true)}
-                    className="rounded-md border border-sand bg-white px-5 py-3 text-center text-sm font-medium text-charcoal hover:bg-beige"
+                    className="border border-sand bg-ivory px-5 py-3 text-center text-xs font-medium uppercase tracking-[0.16em] text-espresso hover:border-espresso"
                   >
                     Reschedule
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowCancelPrompt(true)}
-                    className="rounded-md border border-red-200 bg-red-50 px-5 py-3 text-center text-sm font-medium text-red-700 hover:bg-red-100"
+                    className="border border-red-200 bg-red-50 px-5 py-3 text-center text-xs font-medium uppercase tracking-[0.16em] text-red-700 hover:bg-red-100"
                   >
                     Cancel Appointment
                   </button>
@@ -361,7 +359,7 @@ export default function BookingConfirmationPage() {
               )}
               <Link
                 href="/"
-                className="rounded-md bg-rose px-6 py-3 text-center text-sm font-medium text-white hover:bg-rose-hover"
+                className="bg-burgundy px-6 py-3 text-center text-xs font-medium uppercase tracking-[0.16em] text-surface hover:bg-burgundy-hover"
               >
                 Return Home
               </Link>

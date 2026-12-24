@@ -133,7 +133,7 @@ export default function AdminServicesPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-md bg-rose px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-hover"
+            className="inline-flex items-center gap-2 rounded-md bg-burgundy px-4 py-2.5 text-sm font-medium text-surface hover:bg-burgundy-hover"
           >
             <Plus className="h-4 w-4" />
             Add Service
