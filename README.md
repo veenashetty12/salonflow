@@ -3,6 +3,8 @@
 
 **Modern Luxury · Minimal · Responsive · Database-Protected Concurrency**
 
+**Live App:** https://salonflow-steel.vercel.app/
+
 SalonFlow is a full-stack salon appointment booking and management platform built with **Next.js (TypeScript)**, **Java 21 / Spring Boot 3**, and **PostgreSQL 16**.
 
 ---
