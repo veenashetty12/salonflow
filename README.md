@@ -24,7 +24,7 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 
 ## Demo Video
 
-![SalonFlow Demo Walkthrough](docs/demo/salonflow-demo.gif)
+
 
 - **[Download Full HD Walkthrough Video (Homepage, 5-Step Booking & Admin Dashboard)](docs/demo/salonflow-demo.webm)** (`1280×800`, WebM)
 
