@@ -20,14 +20,16 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 - **Overview Metrics & Analytics:** Total, pending, confirmed, completed, and cancelled counts plus upcoming & recent activity and analytics charts.
 - **Appointment Management:** Search, filter by status/date with database-level pagination, inspect details, and transition statuses (`Accept`, `Reject`, `Complete`, `Cancel`).
 - **Service, Staff, Customer & Settings Management:** Full CRUD for services and specialists, customer appointment history, configurable operating hours, and holiday closures.
+- **Appointment Calendar:** Switch between a paginated list and a week calendar view.
+- **Multi-Currency Pricing:** Choose USD, INR (₹), EUR or GBP in settings; prices format to match.
+- **Specialist–Service Mapping:** Assign which stylists perform which services; customers only see qualified specialists.
+- **Email Notifications:** Optional SMTP emails for booking received, confirmed, rejected, cancelled and rescheduled (set `MAIL_ENABLED=true` and the `MAIL_*` variables; sent asynchronously so a mail failure never blocks a booking).
 
 ---
 
 ## Demo Video
 
 [salonflow-demo.webm](https://github.com/user-attachments/assets/ac74da9a-a2be-43bb-a6c8-db77c3b4b130)
-
-- **[Download Full HD Walkthrough Video (Homepage, 5-Step Booking & Admin Dashboard)](docs/demo/salonflow-demo.webm)** (`1280×800`, WebM)
 
 ---
 
@@ -65,7 +67,7 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 - **Database-Level Double-Booking Protection:** Uses a PostgreSQL `btree_gist` `EXCLUDE USING gist` constraint scoped by `(staff_id, appointment_date, tsrange(...))` so concurrent requests for the same specialist and overlapping time cannot both succeed.
 - **Idempotent Booking Submissions:** Unique `idempotency_key` constraint ensures accidental double-clicks or network retries never create duplicate appointments.
 - **Rate Limiting & Hardened Endpoints:** Per-IP rate limiting on login, booking, and cancellation endpoints; PII-free public reference lookup; 2-hour cancellation cutoff; security headers in Next.js.
-- **Flyway Migrations:** Versioned SQL migrations (`V1`–`V5`) as the single source of truth (`hibernate.ddl-auto: validate`).
+- **Flyway Migrations:** Versioned SQL migrations (`V1`–`V7`) as the single source of truth (`hibernate.ddl-auto: validate`).
 
 ---
 
