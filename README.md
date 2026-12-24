@@ -9,16 +9,22 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 ## Key Features
 
 ### Customer Experience
-- **Luxury Brand Website:** Responsive homepage, curated gallery, about, and contact pages.
-- **Filterable Service Menu:** Category filtering with pricing, durations, and direct booking links.
+- **Luxury Brand Website:** Responsive editorial homepage (with interactive 3D hero emblem, scroll storytelling, and `VisitJourney`), curated beauty archive, `Journal` (`/journal`), about, and contact pages.
+- **Filterable Service Menu & Ritual Finder:** Category filtering with pricing, durations, time-based ritual matching, and direct booking links.
 - **5-Step Guided Booking Flow:** Select service → specialist ("Any Available" or specific stylist) & date → real-time available slots → guest details → review & submit.
-- **Self-Service Booking Status & Cancellation:** Customers can view their booking status by reference code (`SF-XXXXXX`) without exposing PII, and cancel appointments at least 2 hours before the slot by verifying their email or phone number.
+- **Self-Service Booking Status & Cancellation:** Customers can view their booking status by reference code (`SF-XXXXXX`) without exposing PII, and cancel or reschedule appointments at least 2 hours before the slot by verifying their email or phone number.
 
 ### Admin Dashboard
 - **Protected Admin Portal (`/admin`):** Authenticated via `HttpOnly` JWT cookies and Next.js route middleware.
-- **Overview Metrics:** Total, pending, confirmed, completed, and cancelled counts plus upcoming & recent activity.
-- **Appointment Management:** Search, filter by status/date, inspect details, and transition statuses (`Accept`, `Reject`, `Complete`, `Cancel`).
-- **Service, Customer & Settings Management:** Full CRUD for services, customer appointment history, configurable operating hours, and holiday closures.
+- **Overview Metrics & Analytics:** Total, pending, confirmed, completed, and cancelled counts plus upcoming & recent activity and analytics charts.
+- **Appointment Management:** Search, filter by status/date with database-level pagination, inspect details, and transition statuses (`Accept`, `Reject`, `Complete`, `Cancel`).
+- **Service, Staff, Customer & Settings Management:** Full CRUD for services and specialists, customer appointment history, configurable operating hours, and holiday closures.
+
+---
+
+## Demo Video
+
+- **[Watch Full Walkthrough Video (Homepage, 5-Step Booking & Admin Dashboard)](docs/demo/salonflow-demo.webm)** (`1280×800`, WebM)
 
 ---
 
