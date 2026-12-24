@@ -1,3 +1,4 @@
+
 # SalonFlow — Salon Appointment Booking & Management System
 
 **Modern Luxury · Minimal · Responsive · Database-Protected Concurrency**
@@ -24,7 +25,7 @@ SalonFlow is a full-stack salon appointment booking and management platform buil
 
 ## Demo Video
 
-
+[salonflow-demo.webm](https://github.com/user-attachments/assets/ac74da9a-a2be-43bb-a6c8-db77c3b4b130)
 
 - **[Download Full HD Walkthrough Video (Homepage, 5-Step Booking & Admin Dashboard)](docs/demo/salonflow-demo.webm)** (`1280×800`, WebM)
 
