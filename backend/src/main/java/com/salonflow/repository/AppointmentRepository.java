@@ -2,6 +2,8 @@ package com.salonflow.repository;
 
 import com.salonflow.domain.Appointment;
 import com.salonflow.domain.AppointmentStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -29,6 +31,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long>,
     @Override
     @EntityGraph(attributePaths = {"service", "service.category", "customer", "staff"})
     List<Appointment> findAll(Specification<Appointment> spec, Sort sort);
+
+    @Override
+    @EntityGraph(attributePaths = {"service", "service.category", "customer", "staff"})
+    Page<Appointment> findAll(Specification<Appointment> spec, Pageable pageable);
 
     @Query("SELECT a FROM Appointment a JOIN FETCH a.service s JOIN FETCH s.category JOIN FETCH a.customer LEFT JOIN FETCH a.staff " +
            "WHERE a.customer.id = :customerId ORDER BY a.appointmentDate DESC, a.startTime DESC")

@@ -9,6 +9,7 @@ import com.salonflow.repository.SalonServiceRepository;
 import com.salonflow.repository.StaffMemberRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -315,8 +316,30 @@ public class BookingService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found."));
     }
 
+    private static final Sort APPOINTMENT_DESC_SORT =
+            Sort.by(Sort.Order.desc("appointmentDate"), Sort.Order.desc("startTime"));
+
     @Transactional(readOnly = true)
     public List<AppointmentDto> searchAppointments(
+            AppointmentStatus status, LocalDate fromDate, LocalDate toDate, String query) {
+        return appointmentRepository.findAll(buildAppointmentSpec(status, fromDate, toDate, query), APPOINTMENT_DESC_SORT)
+                .stream()
+                .map(attemptService::toDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppointmentDto> searchAppointments(
+            AppointmentStatus status, LocalDate fromDate, LocalDate toDate, String query, int page, int size) {
+        PageRequest pageable = PageRequest.of(page, size, APPOINTMENT_DESC_SORT);
+        return appointmentRepository.findAll(buildAppointmentSpec(status, fromDate, toDate, query), pageable)
+                .getContent()
+                .stream()
+                .map(attemptService::toDto)
+                .toList();
+    }
+
+    private Specification<Appointment> buildAppointmentSpec(
             AppointmentStatus status, LocalDate fromDate, LocalDate toDate, String query) {
         String normalizedQ = (query != null && !query.isBlank()) ? query.trim().toLowerCase(Locale.ROOT) : null;
 
@@ -339,12 +362,7 @@ public class BookingService {
                     cb.like(cb.lower(root.join("service").get("name")), pattern)
             ));
         }
-
-        Sort sort = Sort.by(Sort.Order.desc("appointmentDate"), Sort.Order.desc("startTime"));
-        return appointmentRepository.findAll(spec, sort)
-                .stream()
-                .map(attemptService::toDto)
-                .toList();
+        return spec;
     }
 
     @Transactional
@@ -386,10 +404,7 @@ public class BookingService {
                 .map(attemptService::toDto)
                 .toList();
 
-        List<AppointmentDto> recent = searchAppointments(null, null, null, null)
-                .stream()
-                .limit(6)
-                .toList();
+        List<AppointmentDto> recent = searchAppointments(null, null, null, null, 0, 6);
 
         return new DashboardOverviewDto(
                 total, pending, confirmed, completed, cancelled, rejected, upcoming, recent

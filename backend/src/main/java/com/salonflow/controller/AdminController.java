@@ -51,13 +51,10 @@ public class AdminController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        List<AppointmentDto> all = bookingService.searchAppointments(status, fromDate, toDate, q);
         if (page != null && size != null && page >= 0 && size > 0) {
-            int start = Math.min(page * size, all.size());
-            int end = Math.min(start + size, all.size());
-            return all.subList(start, end);
+            return bookingService.searchAppointments(status, fromDate, toDate, q, page, size);
         }
-        return all;
+        return bookingService.searchAppointments(status, fromDate, toDate, q);
     }
 
     @PatchMapping("/appointments/{id}/status")
