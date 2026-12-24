@@ -5,7 +5,7 @@ import type { SalonService } from "@/lib/types";
 import { formatCurrency } from "@/lib/api";
 
 const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80";
+  "/images/salon-1.jpg";
 
 export function ServiceCard({ service }: { service: SalonService }) {
   return (

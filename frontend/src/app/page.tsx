@@ -23,35 +23,35 @@ import {
 import { IntroCurtain, KineticType, LuxuryEmblem3D, RitualFinder, VisitJourney } from "@/components/motion/Luxe";
 
 const HERO_IMAGE =
-  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1600&q=85";
+  "/images/salon-1.jpg";
 const PHILOSOPHY_IMAGE =
-  "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1000&q=85";
+  "/images/salon-7.jpg";
 const PHILOSOPHY_DETAIL_IMAGE =
-  "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=85";
+  "/images/salon-4.jpg";
 const SANCTUARY_IMAGE =
-  "https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1600&q=85";
+  "/images/salon-6.jpg";
 
 const ARCHIVE_IMAGES: ArchiveImage[] = [
   {
-    src: "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=1000&q=80",
+    src: "/images/salon-5.jpg",
     alt: "Editorial blowout and hair movement in warm studio light",
     caption: "01 · Signature Blowout & Texture",
     aspectClass: "aspect-[4/5]",
   },
   {
-    src: "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=1000&q=80",
+    src: "/images/salon-4.jpg",
     alt: "Restorative facial treatment suite in neutral tones",
     caption: "02 · Barrier Renewal Suite",
     aspectClass: "aspect-[3/4]",
   },
   {
-    src: "https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?auto=format&fit=crop&w=1000&q=80",
+    src: "/images/salon-3.jpg",
     alt: "Botanical facial ritual and lymphatic sculpting",
     caption: "03 · Sculpting Facial Ritual",
     aspectClass: "aspect-[4/3]",
   },
   {
-    src: "https://images.unsplash.com/photo-1519014816548-bf5fe059798b?auto=format&fit=crop&w=1000&q=80",
+    src: "/images/salon-2.jpg",
     alt: "Quiet manicure and pedicure lounge",
     caption: "04 · Nail & Spa Lounge",
     aspectClass: "aspect-[16/10]",

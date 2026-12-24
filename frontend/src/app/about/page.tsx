@@ -49,7 +49,7 @@ export default function AboutPage() {
             <ScrollScaleFrame className="border border-sand bg-beige">
               <div className="relative aspect-[4/5] w-full">
                 <Image
-                  src="https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1000&q=85"
+                  src="/images/salon-6.jpg"
                   alt="SalonFlow studio atmosphere"
                   fill
                   sizes="(max-width: 1024px) 100vw, 50vw"

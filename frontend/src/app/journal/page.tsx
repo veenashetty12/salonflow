@@ -17,7 +17,7 @@ const EDITORIAL_GUIDES = [
     excerpt:
       "Arriving with dry, lightly brushed hair without heavy styling oils allows botanical conditioners and keratin infusions to penetrate the cuticle evenly.",
     image:
-      "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=900&q=80",
+      "/images/salon-7.jpg",
     alt: "Soft natural light in hair care studio",
   },
   {
@@ -27,7 +27,7 @@ const EDITORIAL_GUIDES = [
     excerpt:
       "After lymphatic sculpting or enzymatic exfoliation, keep your routine minimal—focus on gentle hydration, mineral sunscreen, and avoiding active retinoids for two evenings.",
     image:
-      "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=80",
+      "/images/salon-4.jpg",
     alt: "Calm skincare treatment room",
   },
   {
@@ -37,7 +37,7 @@ const EDITORIAL_GUIDES = [
     excerpt:
       "Clean, unhurried cuticle refinement paired with daily botanical oil prevents lifting and keeps minimalist gel finishes looking crisp for weeks.",
     image:
-      "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=900&q=80",
+      "/images/salon-8.jpg",
     alt: "Minimalist manicure preparation",
   },
 ];

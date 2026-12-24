@@ -14,7 +14,7 @@ import {
 } from "@/components/motion/EditorialMotion";
 
 const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1000&q=80";
+  "/images/salon-1.jpg";
 
 export default function ServicesPage() {
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
