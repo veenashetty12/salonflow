@@ -1,24 +1,27 @@
 import type { Metadata } from "next";
-import { Playfair_Display, Inter } from "next/font/google";
+import { Cormorant_Garamond, Manrope } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import "./globals.css";
 
-const playfair = Playfair_Display({
+const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
-  variable: "--font-playfair",
+  weight: ["300", "400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-cormorant",
   display: "swap",
 });
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-manrope",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "SalonFlow — Modern Luxury Salon & Appointment Booking",
+  title: "SalonFlow — The Art of Feeling Beautiful",
   description:
-    "Discover professional salon experiences designed around you. Relax, refresh and feel your best.",
+    "Discover a more personal approach to beauty, artistry, and self-care. Reserve your salon experience online.",
 };
 
 export default function RootLayout({
@@ -27,8 +30,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${playfair.variable} ${inter.variable}`}>
-      <body className="min-h-screen bg-ivory text-charcoal font-sans">
+    <html lang="en" className={`${cormorant.variable} ${manrope.variable}`}>
+      <body className="min-h-screen bg-ivory text-espresso font-sans">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

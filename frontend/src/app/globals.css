@@ -5,24 +5,94 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #FAF8F5;
-    color: #252321;
+    background-color: #F5F0E8;
+    color: #241A19;
   }
 
   body {
-    font-family: var(--font-inter), system-ui, sans-serif;
-    background-color: #FAF8F5;
-    color: #252321;
+    font-family: var(--font-manrope), system-ui, sans-serif;
+    background-color: #F5F0E8;
+    color: #241A19;
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--font-playfair), Georgia, serif;
+    font-family: var(--font-cormorant), Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.015em;
   }
 
   *:focus-visible {
-    outline: 2px solid #B9827B;
+    outline: 2px solid #632C36;
     outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .editorial-label {
+    font-family: var(--font-manrope), system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: #82766F;
+  }
+
+  .display-hero {
+    font-size: clamp(2.75rem, 6vw, 5.25rem);
+    line-height: 1.02;
+  }
+
+  .display-section {
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    line-height: 1.08;
+  }
+
+  .editorial-underline {
+    position: relative;
+  }
+
+  .editorial-underline::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    width: 100%;
+    height: 1px;
+    background-color: currentColor;
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .editorial-underline:hover::after,
+  .editorial-underline:focus-visible::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+
+  @keyframes editorial-marquee {
+    0% {
+      transform: translateX(0%);
+    }
+    100% {
+      transform: translateX(-50%);
+    }
+  }
+
+  .animate-editorial-marquee {
+    display: flex;
+    width: max-content;
+    animation: editorial-marquee 34s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-editorial-marquee {
+      animation: none;
+    }
+    .editorial-underline::after {
+      transition: none;
+    }
   }
 }
